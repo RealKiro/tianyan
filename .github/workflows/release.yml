@@ -35,7 +35,7 @@ jobs:
           - { os: ubuntu-latest, name: kylin-arm64, goos: linux, goarch: arm64, cgo: "0", deb: "1", debarch: arm64, tag: kylin }
           # macOS（dmg；原生 cgo 编译；Intel + Apple Silicon）
           - { os: macos-latest, name: darwin-arm64, goos: darwin, goarch: arm64, cgo: "1", dmg: "1" }
-          - { os: macos-latest, name: darwin-amd64, goos: darwin, goarch: amd64, cgo: "1", dmg: "1" }
+          - { os: macos-15-intel, name: darwin-amd64, goos: darwin, goarch: amd64, cgo: "1", dmg: "1" }
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ github.ref_name }}
