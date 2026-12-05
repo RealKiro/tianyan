@@ -25,7 +25,7 @@ if [ "$GOOS" = "windows" ]; then EXE=".exe"; fi
 
 build() { # build <pkg> <output>
   # darwin/amd64 on an arm64 runner: point clang at the x86_64 slice.
-  if [ "$GOOS" = "darwin" ] && [ "${GOARCH:-}" = "amd64" ]; then
+  if [ "$GOOS" = "darwin" ] && [ "${GOARCH:-}" = "amd64" ] && [ "$(uname -m)" = "arm64" ]; then
     export CC="$(xcrun -f clang) -arch x86_64"
   fi
   CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \

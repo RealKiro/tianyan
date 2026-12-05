@@ -64,14 +64,14 @@ jobs:
             choco install nsis -y --no-progress
           }
           makensis -V2 `
-            -DSRCBIN="dist/${{ matrix.name }}/bin" `
-            -DSRCDOCS="dist/${{ matrix.name }}/docs" `
-            -DOUTFILE="dist/tianyan-student-setup.exe" `
+            -DSRCBIN="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/bin" `
+            -DSRCDOCS="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/docs" `
+            -DOUTFILE="$env:GITHUB_WORKSPACE/dist/tianyan-student-setup.exe" `
             packaging/windows/student.nsi
           makensis -V2 `
-            -DSRCBIN="dist/${{ matrix.name }}/bin" `
-            -DSRCDOCS="dist/${{ matrix.name }}/docs" `
-            -DOUTFILE="dist/tianyan-teacher-setup.exe" `
+            -DSRCBIN="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/bin" `
+            -DSRCDOCS="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/docs" `
+            -DOUTFILE="$env:GITHUB_WORKSPACE/dist/tianyan-teacher-setup.exe" `
             packaging/windows/teacher.nsi
 
       - name: macOS dmg
