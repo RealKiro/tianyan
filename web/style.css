@@ -655,3 +655,103 @@ body {
   .card { border-radius: 13px; }
   .modal-card { border-radius: 18px; }
 }
+/* Mythware-style classroom console layout.
+   Keep the teacher workflow dense: title/menu, command ribbon, filters,
+   class tree, student thumbnails, and an event pane. */
+:root { color-scheme: light; }
+body {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  background: #e9edf2;
+  color: #262b31;
+  font-size: 12px;
+  -webkit-font-smoothing: auto;
+}
+.titlebar {
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0 10px;
+  gap: 8px;
+  background: linear-gradient(#f8f9fb, #e5e8ec);
+  border-bottom: 1px solid #c5cbd2;
+  backdrop-filter: none;
+}
+.titlebar .logo { border-radius: 2px; padding: 1px 6px; font-size: 12px; background: #2378c8; }
+.titlebar .title { color: #333b44; font-size: 12px; font-weight: 600; }
+.win-btns { color: #66717d; }
+.menubar {
+  height: 27px;
+  flex: 0 0 27px;
+  display: flex;
+  padding: 0 8px;
+  gap: 0;
+  background: #f7f8f9;
+  border-bottom: 1px solid #c7cdd4;
+}
+.menubar span { padding: 4px 11px; border-radius: 2px; color: #3f4851; font-size: 12px; }
+.menubar span:hover { background: #dceaf6; }
+.commontools {
+  min-height: 66px;
+  flex: 0 0 66px;
+  gap: 0;
+  padding: 4px 8px;
+  background: linear-gradient(#fbfcfd, #e9edf1);
+  border-bottom: 1px solid #c7cdd4;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.commontools button {
+  flex: 0 0 76px;
+  min-width: 70px;
+  padding: 3px 5px;
+  gap: 3px;
+  background: transparent;
+  color: #303840;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  box-shadow: none;
+  font-size: 11px;
+}
+.commontools button i { font-size: 22px; }
+.commontools button:hover { transform: none; background: #e1edf8; border-color: #9abfe2; box-shadow: none; }
+.filterbar {
+  min-height: 36px;
+  flex: 0 0 36px;
+  padding: 4px 8px;
+  gap: 6px;
+  background: #f7f8f9;
+  border-bottom: 1px solid #cbd1d8;
+}
+.group-tabs { gap: 3px; }
+.group-tab { padding: 4px 9px; border-radius: 2px; }
+.group-tab.active { background: #287fbd; border-color: #287fbd; }
+.filterbar input[type=text] { flex: 0 0 200px; max-width: 240px; border-radius: 2px; border-color: #bfc7d0; padding: 5px 8px; box-shadow: inset 0 1px 2px #0000000c; }
+.filterbar select { border-radius: 2px; border-color: #bdc5ce; padding: 5px 8px; }
+.layout { background: #fff; }
+.toolstrip { flex: 0 0 48px; width: 48px; padding: 4px 2px; gap: 2px; background: #eff1f3; border-right: 1px solid #c7cdd4; }
+.tool-btn { min-height: 43px; padding: 4px 1px; border-radius: 2px; }
+.tool-btn i { font-size: 19px; }
+.tool-btn span { font-size: 9px; }
+.tool-btn.active { background: #d7e9f8; color: #176caf; box-shadow: inset 2px 0 #2284d1; }
+.toolpanel { flex: 0 0 208px; width: 208px; background: #fafbfc; border-right: 1px solid #cbd1d8; }
+.tool-page { padding: 5px; }
+.tool-title { padding: 7px; border-bottom: 1px solid #d9dee4; color: #34404b; font-size: 12px; }
+.list-group { padding: 7px 5px 3px; color: #54616d; }
+.list-row { border-radius: 2px; padding: 5px 6px; }
+.list-row:hover { background: #e8f1f8; }
+.list-row.selected { background: #d8eaf8; color: #135f99; }
+.grid { padding: 10px; gap: 8px; background: #fff; grid-template-columns: repeat(auto-fill, minmax(calc(145px * var(--thumb-zoom)), 1fr)); }
+.card { max-width: 230px; border: 1px solid #d5dbe1; border-radius: 2px; box-shadow: none; }
+.card:hover { transform: none; border-color: #78aeda; box-shadow: 0 1px 4px #315b7a24; }
+.card.selected { border-color: #287fbd; box-shadow: inset 0 0 0 1px #287fbd; }
+.card img { aspect-ratio: 1.55; background: #dfe4e9; }
+.card .meta { padding: 4px 6px; text-align: center; font-size: 11px; }
+.panel { flex: 0 0 220px; width: 220px; background: #f7f8f9; border-left: 1px solid #c7cdd4; }
+.panel h2, .panel-block h2 { padding: 8px 10px; color: #34404b; background: #edf0f3; border-bottom: 1px solid #cbd1d8; font-size: 12px; }
+.stu-mgmt { padding: 7px; gap: 5px; }
+.stu-mgmt button, .viewtools button { border: 1px solid #c4cbd2; border-radius: 2px; background: linear-gradient(#fff, #f0f2f4); padding: 6px 7px; font-size: 11px; }
+.stu-mgmt button:hover, .viewtools button:hover { background: #e6f0f8; }
+.messages { padding: 7px; font-size: 11px; }
+.messages .msg { margin: 3px 0; padding: 5px 6px; border: 1px solid #e0e4e8; border-radius: 2px; box-shadow: none; background: #fff; }
+.statusbar { height: 29px; flex: 0 0 29px; padding: 0 8px; background: linear-gradient(#f7f8f9, #e7eaed); border-top: 1px solid #c5cbd2; color: #46515b; font-size: 11px; }
+.full-tools button, .modal-actions button, .rc-grid button, .snd-actions button { border-radius: 2px; }
+@media (max-width: 980px) { .panel { flex-basis: 185px; width: 185px; } .toolpanel { flex-basis: 180px; width: 180px; } }
