@@ -103,13 +103,10 @@ func (e *Enforcer) SetExempt(on bool) error {
 	policy := e.policy
 	e.mu.Unlock()
 
-	if err := applyWebPolicy(policy.SitesMode, policy.Sites, on); err != nil {
-		e.mu.Lock()
-		e.exempt = !on
-		e.mu.Unlock()
-		return err
-	}
-	return nil
+	// Keep the in-memory exemption even when updating the system hosts file
+	// fails. App enforcement can still be paused, and callers receive the
+	// website-policy error so they can report the partial application.
+	return applyWebPolicy(policy.SitesMode, policy.Sites, on)
 }
 
 // UpdateSites replaces only the website rules, preserving application rules.

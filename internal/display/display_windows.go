@@ -425,13 +425,15 @@ func keyboardHook(ncode, wparam, lparam uintptr) uintptr {
 			return 1 // fullscreen broadcast blocks all keyboard input
 		}
 		if mode == blockKeysNavigation {
-			data := (*keyboardHookData)(unsafe.Pointer(lparam))
-			switch data.vkCode {
-			case vkLWin, vkRWin, vkApps, vkMenu, vkLMenu, vkRMenu:
-				return 1 // Start/menu, application menu, and Alt navigation
-			case vkEscape:
-				if keyIsDown(vkControl) {
-					return 1 // Ctrl+Esc and Ctrl+Shift+Esc (Start / Task Manager)
+			var data keyboardHookData
+			if windows.ReadProcessMemory(windows.CurrentProcess(), lparam, (*byte)(unsafe.Pointer(&data)), unsafe.Sizeof(data), nil) == nil {
+				switch data.vkCode {
+				case vkLWin, vkRWin, vkApps, vkMenu, vkLMenu, vkRMenu:
+					return 1 // Start/menu, application menu, and Alt navigation
+				case vkEscape:
+					if keyIsDown(vkControl) {
+						return 1 // Ctrl+Esc and Ctrl+Shift+Esc (Start / Task Manager)
+					}
 				}
 			}
 		}
