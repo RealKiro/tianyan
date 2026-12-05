@@ -1,157 +1,109 @@
-<?xml version="1.0" encoding="utf-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="-apple-system,'SF Pro SC','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','PingFang SC','Segoe UI',sans-serif">
   <defs>
-    <linearGradient id="scr1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset="1" stop-color="#5ac8fa"/></linearGradient>
-    <linearGradient id="scr2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#af52de"/><stop offset="1" stop-color="#d9a5f5"/></linearGradient>
-    <linearGradient id="scr3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#30d158"/><stop offset="1" stop-color="#8fe3b0"/></linearGradient>
-    <linearGradient id="scr5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff375f"/><stop offset="1" stop-color="#ff7a90"/></linearGradient>
-    <linearGradient id="scr6" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#9aa0ff"/></linearGradient>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#f8f8fa"/><stop offset="1" stop-color="#ececf1"/></linearGradient>
+    <linearGradient id="logo" x2="1" y2="1"><stop stop-color="#55a7ff"/><stop offset="1" stop-color="#0066e6"/></linearGradient>
+    <linearGradient id="screenA" x2="1" y2="1"><stop stop-color="#a8d8ff"/><stop offset="1" stop-color="#4b83c3"/></linearGradient>
+    <linearGradient id="screenB" x2="1" y2="1"><stop stop-color="#f5d7aa"/><stop offset="1" stop-color="#bd7657"/></linearGradient>
+    <linearGradient id="screenC" x2="1" y2="1"><stop stop-color="#c3e6cc"/><stop offset="1" stop-color="#47896a"/></linearGradient>
+    <linearGradient id="screenD" x2="1" y2="1"><stop stop-color="#d8c4f4"/><stop offset="1" stop-color="#7864aa"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-color="#1d1d1f" flood-opacity=".08"/></filter>
   </defs>
+  <rect width="1280" height="760" fill="url(#bg)"/>
 
-  <rect width="1000" height="560" fill="#f5f5f7"/>
-
-  <!-- 标题栏（毛玻璃浅色） -->
-  <rect width="1000" height="44" fill="#ffffff" opacity=".82"/>
-  <line y1="44" x2="1000" y2="44" stroke="#00000012"/>
-  <rect x="14" y="11" width="52" height="22" rx="8" fill="#0071e3"/>
-  <text x="40" y="26" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">天眼</text>
-  <text x="80" y="27" font-size="13" fill="#6e6e73">电子教室 · 教师端</text>
-  <text x="966" y="27" font-size="11" fill="#c7c7cc" text-anchor="end">—　□　✕</text>
-
-  <!-- 菜单栏 -->
-  <g font-size="12" fill="#3a3a3c">
-    <text x="16" y="62">文件</text><text x="56" y="62">视图</text><text x="96" y="62">远程</text>
-    <text x="136" y="62">控制</text><text x="176" y="62">系统</text><text x="216" y="62">工具</text><text x="256" y="62">帮助</text>
-  </g>
-  <line y1="74" x2="1000" y2="74" stroke="#0000000d"/>
-
-  <!-- 常用工具栏（胶囊卡片） -->
-  <g font-size="11" fill="#1d1d1f" text-anchor="middle">
-    <rect x="14" y="82" width="72" height="50" rx="12" fill="#0071e3"/><text x="50" y="103" font-size="16" fill="#fff">📺</text><text x="50" y="122" fill="#fff">屏幕广播</text>
-    <rect x="94" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="130" y="103" font-size="16">🔒</text><text x="130" y="122">锁屏</text>
-    <rect x="174" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="210" y="103" font-size="16">🔊</text><text x="210" y="122">声音调节</text>
-    <rect x="254" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="290" y="103" font-size="16">🖥️</text><text x="290" y="122">远程命令</text>
-    <rect x="334" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="370" y="103" font-size="16">📁</text><text x="370" y="122">文件分发</text>
-    <rect x="414" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="450" y="103" font-size="16">📥</text><text x="450" y="122">文件提交</text>
-    <rect x="494" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="530" y="103" font-size="16">📝</text><text x="530" y="122">考试</text>
-    <rect x="574" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="610" y="103" font-size="16">⏻</text><text x="610" y="122">关机</text>
-    <rect x="654" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="690" y="103" font-size="16">🔄</text><text x="690" y="122">重启</text>
-    <rect x="734" y="82" width="72" height="50" rx="12" fill="#fff" stroke="#00000014"/><text x="770" y="103" font-size="16">🔌</text><text x="770" y="122">远程开机</text>
+  <!-- macOS-inspired title and menu bars -->
+  <rect width="1280" height="52" fill="#ffffff" fill-opacity=".88"/>
+  <path d="M0 51.5H1280" stroke="#3c3c43" stroke-opacity=".12"/>
+  <rect x="22" y="12" width="30" height="30" rx="9" fill="url(#logo)"/>
+  <text x="37" y="33" text-anchor="middle" font-size="16" fill="#fff">天</text>
+  <text x="64" y="33" font-size="16" font-weight="650" fill="#1d1d1f">天眼</text>
+  <text x="124" y="33" font-size="14" fill="#6e6e73">电子教室 · 教师控制台</text>
+  <circle cx="1236" cy="26" r="6" fill="#34c759"/><text x="1222" y="31" text-anchor="end" font-size="12" fill="#6e6e73">教师机在线</text>
+  <rect y="52" width="1280" height="36" fill="#fafafc" fill-opacity=".8"/>
+  <g font-size="13" fill="#3a3a3c">
+    <text x="24" y="76">文件</text><text x="84" y="76">视图</text><text x="144" y="76">远程</text><text x="204" y="76">控制</text><text x="264" y="76">系统</text><text x="324" y="76">工具</text><text x="384" y="76">帮助</text>
   </g>
 
-  <!-- 监控筛选栏 -->
-  <rect x="14" y="140" width="200" height="24" rx="12" fill="#fff" stroke="#00000012"/>
-  <text x="26" y="156" font-size="11" fill="#86868b">🔍 搜索名称 / IP / 编号 / 用户</text>
-  <rect x="222" y="140" width="90" height="24" rx="12" fill="#fff" stroke="#00000012"/>
-  <text x="234" y="156" font-size="11" fill="#1d1d1f">全部分组 ▾</text>
-  <rect x="320" y="140" width="90" height="24" rx="12" fill="#fff" stroke="#00000012"/>
-  <text x="332" y="156" font-size="11" fill="#1d1d1f">按名称排序 ▾</text>
-  <text x="424" y="156" font-size="11" fill="#6e6e73">☐ 隐藏离线</text>
-  <line y1="172" x2="1000" y2="172" stroke="#0000000d"/>
-
-  <!-- 左侧栏 -->
-  <rect y="172" width="262" height="362" fill="#fbfbfd"/>
-  <line x1="262" y1="172" x2="262" y2="534" stroke="#00000010"/>
-
-  <!-- 班级管理 -->
-  <text x="14" y="192" font-size="12" font-weight="600" fill="#1d1d1f">👥 班级管理 · 学生列表</text>
-  <rect x="196" y="180" width="28" height="16" rx="8" fill="#0071e3"/><text x="210" y="192" font-size="9" fill="#fff" text-anchor="middle">导出</text>
-  <rect x="228" y="180" width="28" height="16" rx="8" fill="#0071e3"/><text x="242" y="192" font-size="9" fill="#fff" text-anchor="middle">导入</text>
-
-  <text x="14" y="214" font-size="11" fill="#86868b">第一组 (4)</text>
-  <g font-size="11.5" fill="#1d1d1f">
-    <rect x="8" y="222" width="246" height="24" rx="9" fill="#0071e3" opacity=".14"/>
-    <text x="16" y="238" fill="#30d158">●</text><text x="30" y="238">01号机 · 李同学</text>
-    <text x="246" y="238" font-size="10" fill="#86868b">192.168.31.101 · lide</text>
-    <text x="16" y="264" fill="#30d158">●</text><text x="30" y="264">02号机 · 王同学</text>
-    <text x="246" y="264" font-size="10" fill="#86868b">192.168.31.102 · wangx</text>
-    <text x="16" y="288" fill="#30d158">●</text><text x="30" y="288">03号机 · 张同学</text>
-    <text x="246" y="288" font-size="10" fill="#86868b">192.168.31.103 · zhangs</text>
-    <text x="16" y="312" fill="#aeaeb2">○</text><text x="30" y="312" fill="#86868b">04号机 · 离线</text>
-    <text x="246" y="312" font-size="10" fill="#86868b">192.168.31.104</text>
+  <!-- Quick classroom actions -->
+  <g filter="url(#shadow)">
+    <rect x="20" y="104" width="1240" height="82" rx="19" fill="#ffffff" fill-opacity=".88"/>
   </g>
-  <text x="14" y="340" font-size="11" fill="#86868b">第二组 (2)</text>
-  <g font-size="11.5" fill="#1d1d1f">
-    <text x="16" y="360" fill="#30d158">●</text><text x="30" y="360">05号机 · 刘同学</text>
-    <text x="16" y="384" fill="#30d158">●</text><text x="30" y="384">06号机 · 陈同学</text>
+  <g font-size="12" text-anchor="middle">
+    <g><rect x="38" y="116" width="88" height="58" rx="14" fill="#eaf3ff"/><text x="82" y="141" font-size="20">📺</text><text x="82" y="163" fill="#1d1d1f">屏幕广播</text></g>
+    <g><rect x="138" y="116" width="78" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="177" y="141" font-size="20">🔒</text><text x="177" y="163" fill="#1d1d1f">锁屏</text></g>
+    <g><rect x="226" y="116" width="78" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="265" y="141" font-size="20">🔊</text><text x="265" y="163" fill="#1d1d1f">声音</text></g>
+    <g><rect x="314" y="116" width="94" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="361" y="141" font-size="20">🖥️</text><text x="361" y="163" fill="#1d1d1f">远程命令</text></g>
+    <g><rect x="418" y="116" width="94" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="465" y="141" font-size="20">📁</text><text x="465" y="163" fill="#1d1d1f">文件分发</text></g>
+    <g><rect x="522" y="116" width="94" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="569" y="141" font-size="20">📥</text><text x="569" y="163" fill="#1d1d1f">收取作业</text></g>
+    <g><rect x="626" y="116" width="78" height="58" rx="14" fill="#fff" stroke="#e5e5ea"/><text x="665" y="141" font-size="20">📝</text><text x="665" y="163" fill="#1d1d1f">考试</text></g>
   </g>
+  <text x="1228" y="150" text-anchor="end" font-size="12" fill="#8e8e93">快捷控制 · 作用于所选学生</text>
 
-  <!-- 广播审批 -->
-  <text x="14" y="416" font-size="12" font-weight="600" fill="#1d1d1f">📢 广播审批</text>
-  <rect x="130" y="404" width="18" height="16" rx="8" fill="#ff3b30"/><text x="139" y="416" font-size="10" fill="#fff" text-anchor="middle">1</text>
-  <rect x="8" y="424" width="246" height="64" rx="12" fill="#fff" stroke="#00000014"/>
-  <text x="18" y="442" font-size="11.5" font-weight="600" fill="#1d1d1f">03号机 · 张同学 <tspan font-size="10" fill="#86868b" font-weight="400">192.168.31.103</tspan></text>
-  <g font-size="10" text-anchor="middle">
-    <rect x="18" y="452" width="72" height="24" rx="12" fill="#0071e3"/><text x="54" y="468" fill="#fff">📺 全屏广播</text>
-    <rect x="96" y="452" width="72" height="24" rx="12" fill="#0071e3"/><text x="132" y="468" fill="#fff">🪟 窗口广播</text>
-    <rect x="174" y="452" width="70" height="24" rx="12" fill="#f5f5f7"/><text x="209" y="468" fill="#ff3b30">✖ 拒绝</text>
+  <!-- Filters -->
+  <rect x="20" y="199" width="1240" height="52" rx="15" fill="#ffffff" fill-opacity=".8"/>
+  <rect x="34" y="208" width="108" height="34" rx="11" fill="#007aff"/>
+  <text x="88" y="230" text-anchor="middle" font-size="12" fill="#fff">全部学生  28</text>
+  <rect x="154" y="208" width="250" height="34" rx="11" fill="#f5f5f7" stroke="#e5e5ea"/>
+  <text x="170" y="230" font-size="12" fill="#8e8e93">⌕  搜索姓名、IP 或编号</text>
+  <rect x="416" y="208" width="132" height="34" rx="11" fill="#fff" stroke="#e5e5ea"/>
+  <text x="432" y="230" font-size="12" fill="#3a3a3c">全部分组  ▾</text>
+  <rect x="560" y="208" width="130" height="34" rx="11" fill="#fff" stroke="#e5e5ea"/>
+  <text x="576" y="230" font-size="12" fill="#3a3a3c">按名称排序  ▾</text>
+  <text x="712" y="230" font-size="12" fill="#6e6e73">☐ 隐藏离线</text>
+
+  <!-- Main workspace -->
+  <rect x="20" y="264" width="1240" height="438" rx="20" fill="#fff" fill-opacity=".76" filter="url(#shadow)"/>
+  <rect x="20" y="264" width="72" height="438" rx="20" fill="#f9f9fb"/>
+  <path d="M92 264v438M282 264v438M1020 264v438" stroke="#3c3c43" stroke-opacity=".1"/>
+  <g font-size="11" text-anchor="middle">
+    <rect x="28" y="276" width="56" height="54" rx="13" fill="#e8f2ff"/><text x="56" y="299" font-size="19">👥</text><text x="56" y="319" fill="#007aff">学生</text>
+    <text x="56" y="365" font-size="19">📢</text><text x="56" y="384" fill="#6e6e73">审批</text>
+    <text x="56" y="424" font-size="19">🛡️</text><text x="56" y="443" fill="#6e6e73">规则</text>
+    <text x="56" y="483" font-size="19">📂</text><text x="56" y="502" fill="#6e6e73">文件</text>
+    <text x="56" y="542" font-size="19">🧩</text><text x="56" y="561" fill="#6e6e73">分组</text>
   </g>
 
-  <!-- 规则控制 -->
-  <text x="14" y="510" font-size="12" font-weight="600" fill="#1d1d1f">🛡️ 规则控制</text>
-  <text x="14" y="528" font-size="10.5" fill="#86868b">🔓 解除所选限制 · 🔒 恢复所选限制</text>
-
-  <!-- 学生网格 -->
-  <g>
-    <g>
-      <rect x="276" y="186" width="225" height="174" rx="14" fill="#fff" stroke="#00000014"/>
-      <rect x="276" y="186" width="225" height="140" rx="14" fill="url(#scr1)"/>
-      <rect x="282" y="192" width="44" height="18" rx="9" fill="#ff3b30"/><text x="304" y="205" font-size="10" fill="#fff" text-anchor="middle">📣 源</text>
-      <rect x="282" y="216" width="44" height="18" rx="9" fill="#000000b3"/><text x="304" y="229" font-size="10" fill="#fff" text-anchor="middle">✋</text>
-      <text x="286" y="348" font-size="12" font-weight="600" fill="#1d1d1f">01号机 · 李同学</text>
-      <text x="286" y="364" font-size="10.5" fill="#86868b">192.168.31.101 · lide · 在线</text>
-    </g>
-    <g>
-      <rect x="513" y="186" width="225" height="174" rx="14" fill="#fff" stroke="#00000014"/>
-      <rect x="513" y="186" width="225" height="140" rx="14" fill="url(#scr2)"/>
-      <rect x="519" y="192" width="44" height="18" rx="9" fill="#30d158"/><text x="541" y="205" font-size="10" fill="#fff" text-anchor="middle">🔓</text>
-      <text x="523" y="348" font-size="12" font-weight="600" fill="#1d1d1f">02号机 · 王同学</text>
-      <text x="523" y="364" font-size="10.5" fill="#86868b">192.168.31.102 · wangx · 在线</text>
-    </g>
-    <g>
-      <rect x="276" y="372" width="225" height="150" rx="14" fill="#fff" stroke="#00000014"/>
-      <rect x="276" y="372" width="225" height="112" rx="14" fill="#1d1d1f"/>
-      <text x="388" y="432" font-size="13" fill="#fff" text-anchor="middle">请保持安静</text>
-      <rect x="282" y="378" width="44" height="18" rx="9" fill="#48484a"/><text x="304" y="391" font-size="10" fill="#fff" text-anchor="middle">🔒</text>
-      <text x="286" y="500" font-size="12" font-weight="600" fill="#1d1d1f">03号机 · 张同学</text>
-      <text x="286" y="516" font-size="10.5" fill="#86868b">192.168.31.103 · zhangs · 在线</text>
-    </g>
-    <g>
-      <rect x="513" y="372" width="225" height="150" rx="14" fill="#fff" stroke="#00000014"/>
-      <rect x="513" y="372" width="225" height="112" rx="14" fill="url(#scr3)"/>
-      <text x="523" y="500" font-size="12" font-weight="600" fill="#1d1d1f">05号机 · 刘同学</text>
-      <text x="523" y="516" font-size="10.5" fill="#86868b">192.168.31.105 · liu · 在线</text>
-    </g>
+  <!-- Student list panel -->
+  <rect x="105" y="278" width="164" height="36" rx="10" fill="#f5f5f7"/>
+  <text x="120" y="301" font-size="13" font-weight="600" fill="#1d1d1f">学生列表</text>
+  <g font-size="11" fill="#6e6e73">
+    <text x="116" y="338">第一组 · 14 人</text><text x="116" y="472">第二组 · 14 人</text>
+  </g>
+  <g font-size="12" fill="#1d1d1f">
+    <circle cx="119" cy="360" r="4" fill="#34c759"/><text x="132" y="364">01号机</text><text x="255" y="364" text-anchor="end" fill="#8e8e93">192.168.1.21</text>
+    <circle cx="119" cy="386" r="4" fill="#34c759"/><text x="132" y="390">02号机</text><text x="255" y="390" text-anchor="end" fill="#8e8e93">192.168.1.22</text>
+    <rect x="106" y="400" width="163" height="27" rx="8" fill="#eaf3ff"/><circle cx="119" cy="414" r="4" fill="#34c759"/><text x="132" y="418" fill="#005ecb">03号机</text><text x="255" y="418" text-anchor="end" fill="#5f84aa">已选中</text>
+    <circle cx="119" cy="440" r="4" fill="#34c759"/><text x="132" y="444">04号机</text><text x="255" y="444" text-anchor="end" fill="#8e8e93">192.168.1.24</text>
+    <circle cx="119" cy="494" r="4" fill="#34c759"/><text x="132" y="498">15号机</text><text x="255" y="498" text-anchor="end" fill="#8e8e93">192.168.1.35</text>
+    <circle cx="119" cy="520" r="4" fill="#34c759"/><text x="132" y="524">16号机</text><text x="255" y="524" text-anchor="end" fill="#8e8e93">192.168.1.36</text>
+    <circle cx="119" cy="546" r="4" fill="#34c759"/><text x="132" y="550">17号机</text><text x="255" y="550" text-anchor="end" fill="#8e8e93">192.168.1.37</text>
   </g>
 
-  <!-- 右侧消息面板 -->
-  <rect x="752" y="172" width="248" height="362" fill="#fbfbfd"/>
-  <line x1="752" y1="172" x2="752" y2="534" stroke="#00000010"/>
-  <text x="766" y="194" font-size="12" font-weight="600" fill="#1d1d1f">消息 / 事件</text>
-  <g>
-    <rect x="762" y="206" width="228" height="44" rx="10" fill="#fff" stroke="#00000010"/>
-    <text x="772" y="224" font-size="10.5" fill="#86868b">15:02:14</text>
-    <text x="772" y="242" font-size="11" fill="#1d1d1f">🔒 已对全体执行锁屏</text>
-    <rect x="762" y="258" width="228" height="58" rx="10" fill="#fff" stroke="#00000010"/>
-    <text x="772" y="276" font-size="10.5" fill="#86868b">15:01:40</text>
-    <text x="772" y="294" font-size="11" fill="#1d1d1f">📢 03号机请求广播屏幕</text>
-    <text x="772" y="310" font-size="11" fill="#ff3b30">等待教师批准…</text>
-    <rect x="762" y="324" width="228" height="44" rx="10" fill="#fff" stroke="#00000010"/>
-    <text x="772" y="342" font-size="10.5" fill="#86868b">15:00:02</text>
-    <text x="772" y="360" font-size="11" fill="#1d1d1f">✋ 01号机 · 李同学 举手</text>
-    <rect x="762" y="376" width="228" height="44" rx="10" fill="#fff" stroke="#00000010"/>
-    <text x="772" y="394" font-size="10.5" fill="#86868b">14:58:31</text>
-    <text x="772" y="412" font-size="11" fill="#1d1d1f">📥 03号机 提交了作业：实验报告.docx</text>
-    <rect x="762" y="428" width="228" height="44" rx="10" fill="#fff" stroke="#00000010"/>
-    <text x="772" y="446" font-size="10.5" fill="#86868b">14:57:20</text>
-    <text x="772" y="464" font-size="11" fill="#1d1d1f">🔓 已解除 1 名学生的策略限制</text>
+  <!-- Live student screen cards -->
+  <g font-size="12" fill="#1d1d1f">
+    <g><rect x="300" y="280" width="220" height="174" rx="15" fill="#fff" stroke="#e5e5ea"/><rect x="301" y="281" width="218" height="128" rx="14" fill="url(#screenA)"/><circle cx="332" cy="310" r="9" fill="#fff" fill-opacity=".8"/><path d="M323 320q9-11 18 0" fill="none" stroke="#fff" stroke-width="4"/><text x="356" y="314" fill="#fff" font-size="13" font-weight="600">课堂演示文稿</text><rect x="327" y="342" width="160" height="7" rx="3" fill="#fff" fill-opacity=".65"/><rect x="327" y="357" width="128" height="7" rx="3" fill="#fff" fill-opacity=".45"/><text x="312" y="432" font-weight="600">01号机</text><text x="507" y="432" text-anchor="end" fill="#8e8e93" font-size="10">在线 · 第一组</text></g>
+    <g><rect x="532" y="280" width="220" height="174" rx="15" fill="#fff" stroke="#e5e5ea"/><rect x="533" y="281" width="218" height="128" rx="14" fill="url(#screenB)"/><rect x="553" y="300" width="178" height="88" rx="8" fill="#fff" fill-opacity=".85"/><text x="570" y="325" font-size="12" font-weight="600">数学练习</text><text x="570" y="350" font-size="11" fill="#6e6e73">12 × 8 = ?</text><path d="M570 366h108" stroke="#d1d1d6" stroke-width="5" stroke-linecap="round"/><text x="544" y="432" font-weight="600">02号机</text><text x="739" y="432" text-anchor="end" fill="#8e8e93" font-size="10">在线 · 第一组</text></g>
+    <g><rect x="764" y="280" width="220" height="174" rx="15" fill="#fff" stroke="#d9e8ff" stroke-width="2"/><rect x="765" y="281" width="218" height="128" rx="14" fill="url(#screenC)"/><rect x="785" y="300" width="178" height="88" rx="8" fill="#fff" fill-opacity=".85"/><text x="802" y="325" font-size="12" font-weight="600">科学实验记录</text><text x="802" y="350" font-size="11" fill="#6e6e73">观察与结论</text><path d="M802 366h108" stroke="#d1d1d6" stroke-width="5" stroke-linecap="round"/><text x="776" y="432" font-weight="600" fill="#007aff">03号机</text><text x="971" y="432" text-anchor="end" fill="#5f84aa" font-size="10">在线 · 已选中</text></g>
+    <g><rect x="300" y="468" width="220" height="174" rx="15" fill="#fff" stroke="#e5e5ea"/><rect x="301" y="469" width="218" height="128" rx="14" fill="url(#screenD)"/><circle cx="355" cy="518" r="26" fill="#fff" fill-opacity=".55"/><path d="M350 505l18 13-18 13z" fill="#6555a5"/><text x="392" y="523" fill="#fff" font-size="13" font-weight="600">课堂视频</text><text x="312" y="620" font-weight="600">04号机</text><text x="507" y="620" text-anchor="end" fill="#8e8e93" font-size="10">在线 · 第一组</text></g>
+    <g><rect x="532" y="468" width="220" height="174" rx="15" fill="#fff" stroke="#e5e5ea"/><rect x="533" y="469" width="218" height="128" rx="14" fill="#e5e5ea"/><text x="642" y="538" text-anchor="middle" font-size="30">🖥️</text><text x="544" y="620" font-weight="600">05号机</text><text x="739" y="620" text-anchor="end" fill="#8e8e93" font-size="10">离线 · 第一组</text></g>
+    <g><rect x="764" y="468" width="220" height="174" rx="15" fill="#fff" stroke="#e5e5ea"/><rect x="765" y="469" width="218" height="128" rx="14" fill="url(#screenA)"/><rect x="784" y="492" width="180" height="76" rx="9" fill="#fff" fill-opacity=".83"/><text x="801" y="516" font-size="12" font-weight="600">英语单词</text><text x="801" y="539" font-size="11" fill="#6e6e73">classroom · lesson</text><text x="776" y="620" font-weight="600">06号机</text><text x="971" y="620" text-anchor="end" fill="#8e8e93" font-size="10">在线 · 第二组</text></g>
   </g>
 
-  <!-- 状态栏 -->
-  <rect y="534" width="1000" height="26" fill="#ffffff" opacity=".82"/>
-  <line y1="534" x2="1000" y2="534" stroke="#00000010"/>
-  <text x="14" y="551" font-size="11" fill="#6e6e73">在线 6 / 共 8 台</text>
-  <rect x="130" y="538" width="196" height="18" rx="9" fill="#ff3b30"/>
-  <text x="228" y="551" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">📺 正在广播：01号机（全屏）</text>
-  <text x="986" y="551" font-size="11" fill="#86868b" text-anchor="end">双击缩略图进入远程操控 · 选中学生后可用工具栏批量操作</text>
+  <!-- Activity panel -->
+  <rect x="1035" y="280" width="208" height="40" rx="10" fill="#f5f5f7"/>
+  <text x="1050" y="305" font-size="13" font-weight="600" fill="#1d1d1f">消息与事件</text>
+  <g font-size="11" fill="#6e6e73">
+    <circle cx="1050" cy="347" r="4" fill="#34c759"/><text x="1062" y="351">28 台学生机已连接</text>
+    <circle cx="1050" cy="378" r="4" fill="#ff9f0a"/><text x="1062" y="382">03号机请求广播</text>
+    <circle cx="1050" cy="409" r="4" fill="#007aff"/><text x="1062" y="413">文件已发送到第一组</text>
+    <circle cx="1050" cy="440" r="4" fill="#ff453a"/><text x="1062" y="444">05号机连接中断</text>
+    <path d="M1046 468h184" stroke="#e5e5ea"/><text x="1046" y="493">学生管理</text>
+  </g>
+  <rect x="1046" y="508" width="184" height="34" rx="10" fill="#fff" stroke="#e5e5ea"/><text x="1138" y="530" text-anchor="middle" font-size="11" fill="#3a3a3c">⬇ 导出学生列表</text>
+  <rect x="1046" y="550" width="184" height="34" rx="10" fill="#fff" stroke="#e5e5ea"/><text x="1138" y="572" text-anchor="middle" font-size="11" fill="#3a3a3c">⬆ 导入学生列表</text>
+  <text x="1046" y="617" font-size="10" fill="#8e8e93">消息、广播审批与策略状态实时更新</text>
+
+  <!-- Status bar -->
+  <rect x="20" y="714" width="1240" height="30" rx="12" fill="#ffffff" fill-opacity=".76"/>
+  <text x="38" y="734" font-size="11" fill="#6e6e73">在线 27 / 28</text>
+  <circle cx="1240" cy="729" r="4" fill="#34c759"/><text x="1228" y="733" text-anchor="end" font-size="11" fill="#6e6e73">广播已连接</text>
 </svg>

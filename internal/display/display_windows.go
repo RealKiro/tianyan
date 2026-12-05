@@ -22,7 +22,7 @@ import (
 var (
 	regMu      sync.Mutex
 	curSession *Session
-	blockKeys  int32 // 1 = fullscreen: swallow all keyboard input in the hook
+	blockKeys  int32 // 0 = off, 1 = fullscreen (all keys), 2 = windowed (OS navigation keys)
 
 	cbOnce    sync.Once
 	cbWndProc uintptr
@@ -64,6 +64,7 @@ var (
 	procSetWindowsHookEx = user32.NewProc("SetWindowsHookExW")
 	procUnhookWindowsHk  = user32.NewProc("UnhookWindowsHookEx")
 	procCallNextHookEx   = user32.NewProc("CallNextHookEx")
+	procGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
 	procFillRect         = user32.NewProc("FillRect")
 
 	procStretchDIBits    = gdi32.NewProc("StretchDIBits")
@@ -75,6 +76,9 @@ const (
 	wsPopup            = 0x80000000
 	wsVisible          = 0x10000000
 	wsOverlappedWindow = 0x00CF0000
+	wsSysMenu          = 0x00080000
+	wsMinimizeBox      = 0x00020000
+	wsMaximizeBox      = 0x00010000
 	wsExTopmost        = 0x00000008
 	wsExToolWindow     = 0x00000080
 
@@ -95,6 +99,19 @@ const (
 	wmAppClose   = 0x8001 // posted by Close(); always destroys
 
 	whKeyboardLl = 13
+
+	blockKeysOff        = 0
+	blockKeysAll        = 1
+	blockKeysNavigation = 2
+
+	vkEscape  = 0x1B
+	vkControl = 0x11
+	vkLWin    = 0x5B
+	vkRWin    = 0x5C
+	vkApps    = 0x5D
+	vkMenu    = 0x12
+	vkLMenu   = 0xA4
+	vkRMenu   = 0xA5
 
 	errClassAlreadyExists = syscall.Errno(1410)
 
@@ -131,6 +148,14 @@ type msg struct {
 
 type point struct {
 	x, y int32
+}
+
+type keyboardHookData struct {
+	vkCode    uint32
+	scanCode  uint32
+	flags     uint32
+	time      uint32
+	extraInfo uintptr
 }
 
 type rect struct {
@@ -208,15 +233,22 @@ func NewSession(title string, fullscreen bool) (*Session, error) {
 	wndProcCb, hookCb := callbacks()
 	curSession = s
 	regMu.Unlock()
+	if fullscreen {
+		atomic.StoreInt32(&blockKeys, blockKeysAll)
+	} else {
+		atomic.StoreInt32(&blockKeys, blockKeysNavigation)
+	}
 
 	// Win32 windows must be created and pumped on the same OS thread: do
 	// both on one dedicated, locked thread. NewSession returns as soon as
 	// the window exists (or reports why it could not be created).
 	errCh := make(chan error, 1)
+	hookCh := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		if err := s.openWindow(wndProcCb); err != nil {
+			atomic.StoreInt32(&blockKeys, blockKeysOff)
 			regMu.Lock()
 			if curSession == s {
 				curSession = nil
@@ -226,13 +258,14 @@ func NewSession(title string, fullscreen bool) (*Session, error) {
 			return
 		}
 		errCh <- nil
-		s.pumpLoop(hookCb)
+		s.pumpLoop(hookCb, hookCh)
 	}()
 	if err := <-errCh; err != nil {
 		return nil, err
 	}
-	if s.fullscreen {
-		atomic.StoreInt32(&blockKeys, 1)
+	if err := <-hookCh; err != nil {
+		s.Close()
+		return nil, err
 	}
 	go s.decoderLoop()
 	return s, nil
@@ -256,7 +289,7 @@ func (s *Session) Update(jpeg []byte) {
 func (s *Session) Close() {
 	s.closeOnce.Do(func() {
 		s.explicit.Store(true)
-		atomic.StoreInt32(&blockKeys, 0)
+		atomic.StoreInt32(&blockKeys, blockKeysOff)
 		if s.hwnd != 0 {
 			procPostMessageW.Call(s.hwnd, wmAppClose, 0, 0)
 		} else {
@@ -320,24 +353,34 @@ func (s *Session) createWindow(className *uint16, hInstance uintptr) uintptr {
 			0, 0, hInstance, 0)
 		return h
 	}
-	// Window mode: centered, 85% of the screen, normal title bar (the
-	// student may move/minimize/close it — mirrors Veyon's window demo).
+	// Window mode: centered and resizable, but topmost and without system,
+	// minimize, or maximize controls. Only the teacher can end the broadcast.
 	w, h := scrW*85/100, scrH*85/100
 	x, y := (scrW-w)/2, (scrH-h)/2
-	hwnd, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(title)), uintptr(wsOverlappedWindow|wsVisible),
+	style := uintptr(wsOverlappedWindow|wsVisible) &^ uintptr(wsSysMenu|wsMinimizeBox|wsMaximizeBox)
+	hwnd, _, _ := procCreateWindowExW.Call(uintptr(wsExTopmost), uintptr(unsafe.Pointer(className)),
+		uintptr(unsafe.Pointer(title)), style,
 		x, y, w, h, 0, 0, hInstance, 0)
+	if hwnd != 0 {
+		procSetWindowPos.Call(hwnd, hwndTopmost, 0, 0, 0, 0,
+			uintptr(swpNomove|swpNosize|swpShowwindow))
+	}
 	return hwnd
 }
 
 // pumpLoop runs the message pump for the window. It must be called on the
 // OS thread that created the window (see NewSession).
-func (s *Session) pumpLoop(hookCb uintptr) {
-	if s.fullscreen {
-		// LL keyboard hooks fire on the installing thread, which must pump
-		// messages — this loop does exactly that.
-		hook, _, _ := procSetWindowsHookEx.Call(uintptr(whKeyboardLl), hookCb, 0, 0)
+func (s *Session) pumpLoop(hookCb uintptr, hookReady chan<- error) {
+	// LL keyboard hooks fire on the installing thread, which must pump
+	// messages — this loop does exactly that. Windowed broadcasts also install
+	// the hook, but only suppress Windows navigation shortcuts.
+	hook, _, hookErr := procSetWindowsHookEx.Call(uintptr(whKeyboardLl), hookCb, 0, 0)
+	if hook == 0 {
+		hookErr = syscall.EINVAL
+		hookReady <- hookErr
+	} else {
 		defer procUnhookWindowsHk.Call(hook)
+		hookReady <- nil
 	}
 
 	var m msg
@@ -361,6 +404,7 @@ func (s *Session) pumpLoop(hookCb uintptr) {
 // closed by the user rather than by an explicit Close().
 func (s *Session) finish() {
 	s.doneOnce.Do(func() {
+		atomic.StoreInt32(&blockKeys, blockKeysOff)
 		s.closed.Store(true)
 		regMu.Lock()
 		if curSession == s {
@@ -375,11 +419,30 @@ func (s *Session) finish() {
 }
 
 func keyboardHook(ncode, wparam, lparam uintptr) uintptr {
-	if int32(ncode) >= 0 && atomic.LoadInt32(&blockKeys) == 1 {
-		return 1 // swallow every keystroke while fullscreen demo is up
+	if int32(ncode) >= 0 {
+		mode := atomic.LoadInt32(&blockKeys)
+		if mode == blockKeysAll {
+			return 1 // fullscreen broadcast blocks all keyboard input
+		}
+		if mode == blockKeysNavigation {
+			data := (*keyboardHookData)(unsafe.Pointer(lparam))
+			switch data.vkCode {
+			case vkLWin, vkRWin, vkApps, vkMenu, vkLMenu, vkRMenu:
+				return 1 // Start/menu, application menu, and Alt navigation
+			case vkEscape:
+				if keyIsDown(vkControl) {
+					return 1 // Ctrl+Esc and Ctrl+Shift+Esc (Start / Task Manager)
+				}
+			}
+		}
 	}
 	ret, _, _ := procCallNextHookEx.Call(0, ncode, wparam, lparam)
 	return ret
+}
+
+func keyIsDown(vk uintptr) bool {
+	state, _, _ := procGetAsyncKeyState.Call(vk)
+	return int16(state)&0x8000 != 0
 }
 
 func wndProc(hwnd, umsg, wparam, lparam uintptr) uintptr {
@@ -405,11 +468,7 @@ func wndProc(hwnd, umsg, wparam, lparam uintptr) uintptr {
 			return 1
 		}
 	case wmClose:
-		if s.fullscreen {
-			return 0 // fullscreen demo ignores Alt+F4 (hook blocks it anyway)
-		}
-		procDestroyWindow.Call(hwnd)
-		return 0
+		return 0 // only the teacher's explicit stop command closes a broadcast window
 	case wmAppClose:
 		procDestroyWindow.Call(hwnd)
 		return 0

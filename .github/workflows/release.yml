@@ -1,25 +1,21 @@
 name: Release
 
-# Multi-platform packaging in standard installer formats, published to the
-# GitHub Release for the pushed tag:
-#   Windows            exe 安装程序（NSIS；学生端装完自动注册开机自启）+ 便携 zip
-#   Linux/UOS/麒麟     deb（登录自启桌面入口 + systemd 单元）+ tar.gz
-#   macOS              dmg（教师端 + 学生端 .app，ad-hoc 签名）
-#   Android            apk（gomobile 实验包；失败时回退 Termux tar.gz）
-#
-# iOS/iPadOS and HarmonyOS have no viable installable package for a Go
-# desktop-control architecture (no App Store distribution without signing,
-# sandbox forbids screen capture/input injection, no Go toolchain for
-# ArkTS) — see README "平台支持与安装包".
+# Build desktop packages and publish them to the GitHub Release for the tag.
+# Windows: NSIS installers and portable zip. Linux: deb and tar.gz.
+# macOS: dmg. Mobile tablets use the browser-based teacher console; no native
+# Android APK or HarmonyOS HAP is published until those clients are implemented.
 
 on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -40,8 +36,6 @@ jobs:
           # macOS（dmg；原生 cgo 编译；Intel + Apple Silicon）
           - { os: macos-latest, name: darwin-arm64, goos: darwin, goarch: arm64, cgo: "1", dmg: "1" }
           - { os: macos-latest, name: darwin-amd64, goos: darwin, goarch: amd64, cgo: "1", dmg: "1" }
-          # Android（apk 实验；失败回退 Termux tar.gz）
-          - { os: ubuntu-latest, name: android-arm64, goos: android, goarch: arm64, cgo: "0", apk: "1" }
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ github.ref_name }}
@@ -50,6 +44,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
 
       - name: Build & assemble (bash)
         shell: bash
@@ -90,26 +85,6 @@ jobs:
           hdiutil create -volname "TianYan" -srcfolder dmg-staging \
             -ov -format UDZO -o "dist/tianyan-macos-${{ matrix.goarch }}.dmg"
 
-      - name: Android apk (gomobile, experimental)
-        if: matrix.apk == '1'
-        id: apk
-        continue-on-error: true
-        shell: bash
-        run: |
-          export ANDROID_NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | head -1)"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          "$HOME/go/bin/gomobile" init
-          "$HOME/go/bin/gomobile" build -target=android -androidapi 24 \
-            -o "dist/tianyan-student-android.apk" ./cmd/student
-
-      - name: Android fallback tar.gz (Termux)
-        if: matrix.apk == '1' && steps.apk.outcome != 'success'
-        shell: bash
-        run: |
-          cd dist
-          tar czf "tianyan-android-arm64.tar.gz" "${{ matrix.name }}"
-
       - name: Build deb (UOS / Kylin / Linux)
         if: matrix.deb == '1'
         shell: bash
@@ -139,7 +114,6 @@ jobs:
           path: |
             dist/*.exe
             dist/*.dmg
-            dist/*.apk
             dist/*.deb
             dist/*.tar.gz
             dist/*.zip
@@ -149,6 +123,8 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -159,12 +135,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.apk" -o -name "*.deb" -o -name "*.tar.gz" -o -name "*.zip" \) \
+          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.tar.gz" -o -name "*.zip" \) \
             -exec cp {} release/ \;
+          test -n "$(find release -maxdepth 1 -type f -print -quit)"
+          (cd release && sha256sum * > SHA256SUMS.txt)
           ls -la release/
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*

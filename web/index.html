@@ -32,6 +32,7 @@
 
 <!-- 监控筛选栏（参考 Veyon Monitoring：搜索 / 分组 / 排序 / 隐藏离线） -->
 <div class="filterbar">
+  <div id="groupTabs" class="group-tabs"></div>
   <input id="q" type="text" placeholder="🔍 搜索名称 / IP / 编号 / 用户">
   <select id="grpFilter"><option value="">全部分组</option></select>
   <select id="sortBy">
@@ -43,51 +44,83 @@
 </div>
 
 <div class="layout">
-  <!-- 基础功能：一列 -->
-  <aside class="sidebar">
-    <div class="section open">
-      <div class="section-header">👥 班级管理 · 学生列表
-        <span class="hdr-actions"><button data-export>导出</button><button data-import>导入</button></span>
+  <!-- 极域式布局：竖排工具条 + 当前工具面板（默认学生列表） -->
+  <nav class="toolstrip">
+    <button class="tool-btn active" data-tool="students" title="学生列表"><i>👥</i><span>学生列表</span></button>
+    <button class="tool-btn" data-tool="approval" title="广播审批"><i>📢</i><span>广播审批</span><em id="toolReqBadge" class="tool-badge hidden"></em></button>
+    <button class="tool-btn" data-tool="rules" title="规则控制"><i>🛡️</i><span>规则控制</span></button>
+    <button class="tool-btn" data-tool="files" title="文件记录"><i>📂</i><span>文件记录</span></button>
+    <button class="tool-btn" data-tool="groups" title="分组讨论"><i>🧩</i><span>分组讨论</span></button>
+    <button class="tool-btn mobile-side-toggle" type="button" title="学生管理与消息"><i>💬</i><span>消息</span></button>
+  </nav>
+
+  <aside class="toolpanel">
+    <!-- 工具 1（默认）：学生列表 -->
+    <div id="tool-students" class="tool-page">
+      <div class="tool-title">👥 学生列表</div>
+      <div id="studentList"></div>
+    </div>
+    <!-- 工具 2：广播审批 -->
+    <div id="tool-approval" class="tool-page hidden">
+      <div class="tool-title">📢 广播审批<span id="reqBadge" class="req-badge hidden"></span></div>
+      <div id="broadcastReqs"><div class="hint">学生请求广播自己的屏幕时，会在此等待教师批准</div></div>
+    </div>
+    <!-- 工具 3：规则控制 -->
+    <div id="tool-rules" class="tool-page hidden">
+      <div class="tool-title">🛡️ 规则控制</div>
+      <a class="sub-link" data-scope="apps" data-rule="black">程序控制 · 黑名单</a>
+      <a class="sub-link" data-scope="apps" data-rule="white">程序控制 · 白名单</a>
+      <a class="sub-link" data-scope="sites" data-rule="black">网页控制 · 黑名单</a>
+      <a class="sub-link" data-scope="sites" data-rule="white">网页控制 · 白名单</a>
+      <div class="exempt-row">
+        <button data-exempt="on">🔓 解除所选限制</button>
+        <button data-exempt="off">🔒 恢复所选限制</button>
       </div>
-      <div class="section-body"><div id="studentList"></div></div>
+      <div class="hint">未选中时对全体学生生效。应用规则按进程名执行；网页白名单由 Windows 上的 Chrome 和 Edge 管理策略执行。</div>
     </div>
-    <div class="section">
-      <div class="section-header">📂 文件分发 / 接收状态</div>
-      <div class="section-body" id="sec-files"><div class="hint">暂无记录</div></div>
+    <!-- 工具 4：文件记录 -->
+    <div id="tool-files" class="tool-page hidden">
+      <div class="tool-title">📂 文件分发 / 接收状态</div>
+      <div id="sec-files"><div class="hint">暂无记录</div></div>
     </div>
-    <div class="section">
-      <div class="section-header">🛡️ 规则控制</div>
-      <div class="section-body">
-        <a class="sub-link" data-rule="black">程序控制 · 黑名单</a>
-        <a class="sub-link" data-rule="white">程序控制 · 白名单</a>
-        <a class="sub-link" data-rule="black">网页控制 · 黑名单</a>
-        <a class="sub-link" data-rule="white">网页控制 · 白名单</a>
-        <div class="exempt-row">
-          <button data-exempt="on">🔓 解除所选限制</button>
-          <button data-exempt="off">🔒 恢复所选限制</button>
-        </div>
-        <div class="hint">未选中时对全体学生生效；可用于奖励已完成作业的学生自由使用软件与网页</div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header">📢 广播审批<span id="reqBadge" class="req-badge hidden"></span></div>
-      <div class="section-body" id="broadcastReqs"><div class="hint">学生请求广播自己的屏幕时，会在此等待教师批准</div></div>
-    </div>
-    <div class="section">
-      <div class="section-header">👥 分组讨论</div>
-      <div class="section-body"><div class="hint">小组讨论倒计时、任务清单与按组投屏将在后续版本提供</div></div>
+    <!-- 工具 5：分组讨论 -->
+    <div id="tool-groups" class="tool-page hidden">
+      <div class="tool-title">🧩 分组讨论</div>
+      <div class="hint">小组讨论倒计时、任务清单与按组投屏将在后续版本提供</div>
     </div>
   </aside>
 
   <main id="grid" class="grid"></main>
 
+  <!-- 右列：学生管理（导入/导出）+ 消息/事件 -->
   <aside class="panel">
-    <h2>消息 / 事件</h2>
-    <div id="messages" class="messages"></div>
+    <div class="panel-block">
+      <h2>🗂️ 学生管理</h2>
+      <div class="stu-mgmt">
+        <button data-export>⬇️ 导出学生列表（CSV）</button>
+        <button data-export-json>⬇️ 导出学生列表（JSON）</button>
+        <button data-import>⬆️ 导入学生列表</button>
+        <div class="hint">导出/导入 CSV 与 JSON；导入按 IP 或 MAC 匹配更新学生信息</div>
+      </div>
+    </div>
+    <div class="panel-block grow">
+      <h2>消息 / 事件</h2>
+      <div id="messages" class="messages"></div>
+    </div>
   </aside>
 </div>
 
 <footer class="statusbar">
+  <div class="viewtools">
+    <button id="selectVisible">全选 / 全不选</button>
+    <span class="view-separator"></span>
+    <button id="gridView" class="view-mode active" title="缩略图视图">▦</button>
+    <button id="listView" class="view-mode" title="列表视图">☰</button>
+    <span class="view-separator"></span>
+    <button id="zoomOut" title="缩小">－</button>
+    <span id="zoomLabel">100%</span>
+    <button id="zoomIn" title="放大">＋</button>
+  </div>
   <span id="statusText">在线 0 / 共 0 台</span>
   <span id="demoStatus" class="demo-status hidden"></span>
   <span class="spacer"></span>

@@ -23,6 +23,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"tianyan/internal/auth"
+	"tianyan/internal/block"
 	"tianyan/internal/capture"
 	"tianyan/internal/discovery"
 	"tianyan/internal/protocol"
@@ -145,6 +146,7 @@ func (s *Server) Run() error {
 	mux.Handle("/", http.FileServer(http.FS(web.FS)))
 	mux.HandleFunc("/ws", s.serveWS)
 	mux.HandleFunc("/api/roster", s.handleRoster)
+	mux.HandleFunc("/api/default-sites", handleDefaultSites)
 	mux.HandleFunc("/api/export", s.handleExport)
 	mux.HandleFunc("/api/import", s.handleImport)
 	mux.HandleFunc("/api/sendfile", s.handleSendFile)
@@ -152,6 +154,19 @@ func (s *Server) Run() error {
 
 	log.Printf("teacher: console listening on http://%s", s.cfg.HTTPAddr)
 	return http.ListenAndServe(s.cfg.HTTPAddr, mux)
+}
+
+// handleDefaultSites exposes the built-in website policy to the teacher
+// console so teachers can review and apply it without retyping domains.
+func handleDefaultSites(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if err := json.NewEncoder(w).Encode(block.DefaultPolicy().Sites); err != nil {
+		http.Error(w, "failed to encode default website rules", http.StatusInternalServerError)
+	}
 }
 
 // ---- discovery & student connections ----

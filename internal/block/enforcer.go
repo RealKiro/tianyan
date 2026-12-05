@@ -3,6 +3,8 @@
 package block
 
 import (
+	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +13,8 @@ import (
 // Policy is the application/website blocking policy.
 type Policy struct {
 	Mode          string   `json:"mode"` // black | white | off
+	AppsMode      string   `json:"apps_mode"`
+	SitesMode     string   `json:"sites_mode"`
 	Apps          []string `json:"apps"`
 	Sites         []string `json:"sites"`
 	BlockUSBGames bool     `json:"block_usb_games"` // detect games run from removable drives
@@ -36,7 +40,28 @@ func New() *Enforcer { return &Enforcer{} }
 // SetPolicy stores the policy and applies website rules immediately.
 func (e *Enforcer) SetPolicy(p Policy) error {
 	p.Apps = normalize(p.Apps)
-	p.Sites = normalize(p.Sites)
+	p.Sites = normalizeSites(p.Sites)
+	if len(p.Sites) > 500 {
+		return fmt.Errorf("block: at most 500 website domains can be configured")
+	}
+	if p.AppsMode == "" {
+		p.AppsMode = p.Mode
+	}
+	if p.SitesMode == "" {
+		p.SitesMode = p.Mode
+	}
+	if p.AppsMode == "" {
+		p.AppsMode = "off"
+	}
+	if p.SitesMode == "" {
+		p.SitesMode = "off"
+	}
+	if p.AppsMode != "black" && p.AppsMode != "white" && p.AppsMode != "off" {
+		return fmt.Errorf("block: invalid application policy mode %q", p.AppsMode)
+	}
+	if p.SitesMode != "black" && p.SitesMode != "white" && p.SitesMode != "off" {
+		return fmt.Errorf("block: invalid website policy mode %q", p.SitesMode)
+	}
 	e.mu.Lock()
 	e.policy = p
 	exempt := e.exempt
@@ -44,10 +69,23 @@ func (e *Enforcer) SetPolicy(p Policy) error {
 
 	// An exempt student keeps its stored policy but website rules stay
 	// released until the exemption is lifted.
-	if exempt || p.Mode != "black" {
-		return applyHosts(nil)
+	return applyWebPolicy(p.SitesMode, p.Sites, exempt)
+}
+
+// UpdateApps replaces only the application rules, preserving the web policy.
+func (e *Enforcer) UpdateApps(mode string, apps []string, blockUSBGames bool) error {
+	if mode != "black" && mode != "white" && mode != "off" {
+		return fmt.Errorf("block: invalid application policy mode %q", mode)
 	}
-	return applyHosts(p.Sites)
+	if runtime.GOOS != "windows" && mode != "off" {
+		return fmt.Errorf("block: application rules are currently supported on Windows only")
+	}
+	e.mu.Lock()
+	e.policy.AppsMode = mode
+	e.policy.Apps = normalize(apps)
+	e.policy.BlockUSBGames = blockUSBGames
+	e.mu.Unlock()
+	return nil
 }
 
 // SetExempt pauses/resumes enforcement for this individual student — used
@@ -64,10 +102,30 @@ func (e *Enforcer) SetExempt(on bool) error {
 	policy := e.policy
 	e.mu.Unlock()
 
-	if on || policy.Mode != "black" {
-		return applyHosts(nil)
+	if err := applyWebPolicy(policy.SitesMode, policy.Sites, on); err != nil {
+		e.mu.Lock()
+		e.exempt = !on
+		e.mu.Unlock()
+		return err
 	}
-	return applyHosts(policy.Sites)
+	return nil
+}
+
+// UpdateSites replaces only the website rules, preserving application rules.
+func (e *Enforcer) UpdateSites(mode string, sites []string) error {
+	if mode != "black" && mode != "white" && mode != "off" {
+		return fmt.Errorf("block: invalid website policy mode %q", mode)
+	}
+	sites = normalizeSites(sites)
+	if len(sites) > 500 {
+		return fmt.Errorf("block: at most 500 website domains can be configured")
+	}
+	e.mu.Lock()
+	e.policy.SitesMode = mode
+	e.policy.Sites = sites
+	exempt := e.exempt
+	e.mu.Unlock()
+	return applyWebPolicy(mode, sites, exempt)
 }
 
 // Exempt reports whether enforcement is currently paused for this student.

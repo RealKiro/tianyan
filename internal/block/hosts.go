@@ -2,6 +2,7 @@ package block
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"runtime"
 	"strings"
@@ -56,8 +57,75 @@ func applyHosts(sites []string) error {
 	return nil
 }
 
-// RestoreHosts removes the TianYan-managed block from the hosts file.
-func RestoreHosts() error { return applyHosts(nil) }
+// RestoreHosts removes TianYan website rules from hosts and browser policies.
+func RestoreHosts() error { return applyWebPolicy("off", nil, false) }
+
+func normalizeSites(sites []string) []string {
+	out := make([]string, 0, len(sites))
+	seen := map[string]bool{}
+	for _, site := range sites {
+		site = strings.TrimSpace(strings.ToLower(site))
+		site = strings.TrimPrefix(site, "https://")
+		site = strings.TrimPrefix(site, "http://")
+		site = strings.TrimPrefix(site, "*.")
+		if i := strings.IndexAny(site, "/?#"); i >= 0 {
+			site = site[:i]
+		}
+		site = strings.TrimSuffix(site, ".")
+		if site == "" || strings.ContainsAny(site, "\\\r\n\t @:") {
+			continue
+		}
+		if net.ParseIP(site) == nil {
+			valid := true
+			for _, label := range strings.Split(site, ".") {
+				if label == "" || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+					valid = false
+					break
+				}
+				for _, r := range label {
+					if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r > 127) {
+						valid = false
+						break
+					}
+				}
+			}
+			if !valid {
+				continue
+			}
+		}
+		if !seen[site] {
+			seen[site] = true
+			out = append(out, site)
+		}
+	}
+	return out
+}
+
+func applyWebPolicy(mode string, sites []string, exempt bool) error {
+	if exempt {
+		mode, sites = "off", nil
+	}
+	sites = normalizeSites(sites)
+	switch mode {
+	case "black":
+		if err := applyHosts(sites); err != nil {
+			return err
+		}
+		return setBrowserPolicy("black", sites)
+	case "white":
+		if err := setBrowserAllowlist(sites); err != nil {
+			return err
+		}
+		return applyHosts(nil)
+	case "", "off":
+		if err := applyHosts(nil); err != nil {
+			return err
+		}
+		return clearBrowserAllowlist()
+	default:
+		return fmt.Errorf("block: invalid website policy mode %q", mode)
+	}
+}
 
 func stripManagedBlock(content string) string {
 	for {

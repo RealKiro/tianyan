@@ -218,7 +218,11 @@ type BroadcastResult struct {
 
 // BlockList is the application/website blacklist or whitelist policy.
 type BlockList struct {
-	Mode          string   `json:"mode"` // black | white
+	Mode          string   `json:"mode,omitempty"` // legacy shared mode
+	AppsMode      string   `json:"apps_mode,omitempty"`
+	SitesMode     string   `json:"sites_mode,omitempty"`
+	SetApps       bool     `json:"set_apps,omitempty"`
+	SetSites      bool     `json:"set_sites,omitempty"`
 	Apps          []string `json:"apps"`
 	Sites         []string `json:"sites"`
 	BlockUSBGames bool     `json:"block_usb_games,omitempty"`

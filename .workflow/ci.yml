@@ -1,0 +1,47 @@
+version: '1.0'
+name: tianyan-ci
+displayName: TianYan CI
+
+triggers:
+  push:
+    branches:
+      include:
+        - '.*'
+  pr:
+    branches:
+      include:
+        - '.*'
+
+stages:
+  - name: verify
+    displayName: Test and cross-compile
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@golang
+        name: go_ci
+        displayName: Go tests and target builds
+        # Gitee's Go plugin offers older toolchains; install the project's Go
+        # version explicitly so the go.mod directive remains authoritative.
+        golangVersion: '1.16'
+        commands: |
+          set -euxo pipefail
+          mkdir -p "$HOME/sdk"
+          curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o /tmp/go.tar.gz
+          tar -C "$HOME/sdk" -xzf /tmp/go.tar.gz
+          export PATH="$HOME/sdk/go/bin:$PATH"
+          go version
+          go vet ./...
+          go test ./...
+          go build ./...
+          for target in 'windows amd64' 'linux amd64' 'linux arm64' 'linux loong64' 'linux mips64le'; do
+            set -- $target
+            echo "Cross compiling $1/$2"
+            CGO_ENABLED=0 GOOS="$1" GOARCH="$2" go build ./...
+          done
+        caches:
+          - /go/pkg/mod
+        notify: []
+        strategy:
+          retry: '0'

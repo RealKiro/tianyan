@@ -4,7 +4,9 @@ package block
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -24,11 +26,65 @@ func (e *Enforcer) enforceAppsOnce() {
 	if exempt {
 		return // per-student exemption: app/USB enforcement paused
 	}
-	if policy.Mode == "black" && len(policy.Apps) > 0 {
-		e.killBlacklisted(policy.Apps, cb)
+	mode := policy.AppsMode
+	if mode == "" {
+		mode = policy.Mode
+	}
+	switch mode {
+	case "black":
+		if len(policy.Apps) > 0 {
+			e.killBlacklisted(policy.Apps, cb)
+		}
+	case "white":
+		e.killUnlisted(policy.Apps, cb)
 	}
 	if doUSB {
 		e.checkUSBGames(policy, cb)
+	}
+}
+
+const processQuery = `$ErrorActionPreference='SilentlyContinue';
+$items=@(Get-CimInstance Win32_Process | Select-Object ProcessId,Name,ExecutablePath);
+ConvertTo-Json -InputObject $items -Depth 2 -Compress`
+
+type processEntry struct {
+	PID  int     `json:"ProcessId"`
+	Name string  `json:"Name"`
+	Path *string `json:"ExecutablePath"`
+}
+
+func (e *Enforcer) killUnlisted(apps []string, cb func(kind, target string)) {
+	out, err := exec.Command("powershell", "-NoProfile", "-Command", processQuery).Output()
+	if err != nil {
+		return
+	}
+	var processes []processEntry
+	if json.Unmarshal(out, &processes) != nil {
+		return
+	}
+	allowed := make(map[string]bool, len(apps))
+	for _, app := range apps {
+		allowed[strings.ToLower(app)] = true
+	}
+	self, _ := os.Executable()
+	self = strings.ToLower(filepath.Clean(self))
+	windowsDir := strings.ToLower(filepath.Clean(os.Getenv("SystemRoot")))
+	for _, p := range processes {
+		if p.PID <= 0 || p.Path == nil || *p.Path == "" {
+			continue
+		}
+		path := strings.ToLower(filepath.Clean(*p.Path))
+		name := strings.ToLower(p.Name)
+		// Keep Windows components and the TianYan client itself running.
+		if self != "" && path == self || windowsDir != "" && (path == windowsDir || strings.HasPrefix(path, windowsDir+string(os.PathSeparator))) {
+			continue
+		}
+		if allowed[name] {
+			continue
+		}
+		if err := exec.Command("taskkill", "/F", "/PID", strconv.Itoa(p.PID)).Run(); err == nil && cb != nil {
+			cb("app", name)
+		}
 	}
 }
 

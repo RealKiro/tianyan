@@ -1,7 +1,7 @@
 package block
 
 // DefaultPolicy returns the built-in classroom defaults that block common
-// games and video/entertainment sites. Teachers can override it from the web
+// games, video/entertainment, and dedicated adult-content sites. Teachers can override it from the web
 // console or configuration file. It is applied by the student client only;
 // the teacher server is never restricted.
 func DefaultPolicy() Policy {
@@ -27,6 +27,12 @@ func DefaultPolicy() Policy {
 		Sites: []string{
 			// ---- 在线游戏（MC / 宝可梦 / 页游 / 游戏平台） ----
 			"minecraft.net",
+			"eaglercraft.com",
+			"dev.eaglercraft.com",
+			"mineplay.io",
+			"play.rantey.com",
+			"webmc.xyz",
+			"silvergames.com",
 			"mcpedl.com",
 			"planetminecraft.com",
 			"curseforge.com",
@@ -37,6 +43,17 @@ func DefaultPolicy() Policy {
 			"pokemon.com",
 			"serebii.net",
 			"bulbapedia.bulbagarden.net",
+			"pokemonshowdown.com",
+			"pokemonfight.com",
+			"pokemonblazeonline.com",
+			"play.pokemonblazeonline.com",
+			"wsgrpg.net",
+			"pokedive.com",
+			"pokepath.games",
+			"pokemon-stampede.com",
+			"poke-battle-game.vercel.app",
+			"pokechaos.com",
+			"pokemontrail.com",
 			"poki.com",
 			"y8.com",
 			"friv.com",
@@ -91,6 +108,22 @@ func DefaultPolicy() Policy {
 			"twitch.tv",
 			"dailymotion.com",
 			"vimeo.com",
+
+			// ---- 成人内容（专门提供成人内容的网站）----
+			"pornhub.com",
+			"xvideos.com",
+			"xnxx.com",
+			"xhamster.com",
+			"redtube.com",
+			"youporn.com",
+			"tube8.com",
+			"spankbang.com",
+			"chaturbate.com",
+			"stripchat.com",
+			"missav.com",
+			"supjav.com",
+			"javbus.com",
+			"javlibrary.com",
 		},
 	}
 }

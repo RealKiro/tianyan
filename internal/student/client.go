@@ -551,7 +551,44 @@ func (c *Client) handleMessage(msg protocol.Message) {
 	case "blocklist":
 		var bl protocol.BlockList
 		_ = json.Unmarshal(msg.Data, &bl)
-		err := c.enforcer.SetPolicy(block.Policy{Mode: bl.Mode, Apps: bl.Apps, Sites: bl.Sites, BlockUSBGames: bl.BlockUSBGames})
+		policy := c.enforcer.Policy()
+		if bl.SetApps || bl.SetSites {
+			if bl.SetApps {
+				mode := bl.AppsMode
+				if mode == "" {
+					mode = bl.Mode
+				}
+				if err := c.enforcer.UpdateApps(mode, bl.Apps, bl.BlockUSBGames); err != nil {
+					c.sendAck(msg.ID, err)
+					return
+				}
+			}
+			if bl.SetSites {
+				mode := bl.SitesMode
+				if mode == "" {
+					mode = bl.Mode
+				}
+				if err := c.enforcer.UpdateSites(mode, bl.Sites); err != nil {
+					log.Printf("student: website policy: %v", err)
+					c.sendAck(msg.ID, err)
+				}
+			}
+			return
+		}
+		appsMode, sitesMode := bl.AppsMode, bl.SitesMode
+		if appsMode == "" {
+			appsMode = bl.Mode
+		}
+		if sitesMode == "" {
+			sitesMode = bl.Mode
+		}
+		if appsMode == "" {
+			appsMode = policy.AppsMode
+		}
+		if sitesMode == "" {
+			sitesMode = policy.SitesMode
+		}
+		err := c.enforcer.SetPolicy(block.Policy{AppsMode: appsMode, SitesMode: sitesMode, Apps: bl.Apps, Sites: bl.Sites, BlockUSBGames: bl.BlockUSBGames})
 		if err != nil {
 			log.Printf("student: blocklist: %v", err)
 			c.sendAck(msg.ID, err)
@@ -562,6 +599,8 @@ func (c *Client) handleMessage(msg protocol.Message) {
 		_ = json.Unmarshal(msg.Data, &be)
 		if err := c.enforcer.SetExempt(be.On); err != nil {
 			log.Printf("student: block exempt: %v", err)
+			c.sendAck(msg.ID, err)
+			return
 		}
 		c.mu.Lock()
 		c.exempt = be.On

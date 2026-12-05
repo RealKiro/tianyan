@@ -13,6 +13,7 @@ const fileLog = [];
 let demoState = { active: false, fullscreen: false, source: "", sourceName: "" };
 // 监控筛选（参考 Veyon Monitoring 的搜索/分组/排序/隐藏离线）
 let query = "", groupFilter = "", sortBy = "name", hideOffline = false;
+let thumbZoom = 1;
 
 // ---------- WebSocket ----------
 function connect() {
@@ -164,9 +165,11 @@ function renderList() {
 function updateStatusBar() {
   let online = 0;
   for (const st of roster.values()) if (st.online) online++;
-  $("statusText").textContent = "在线 " + online + " / 共 " + roster.size + " 台";
+  const total = roster.size;
+  const picked = selected.size;
+  $("statusText").textContent = "\u5728\u7ebf " + online + " / " + total + " \u53f0" +
+    (picked ? "  \u5df2\u9009 " + picked + " \u53f0" : "");
 }
-
 function updateDemoStatus() {
   const el = $("demoStatus");
   if (!el) return;
@@ -182,15 +185,33 @@ function updateDemoStatus() {
 // refreshGroupOptions rebuilds the group filter dropdown from the roster.
 function refreshGroupOptions() {
   const sel = $("grpFilter");
+  const tabs = $("groupTabs");
   if (!sel) return;
-  const groups = new Set();
-  for (const st of roster.values()) groups.add(st.group || "默认组");
-  sel.innerHTML = '<option value="">全部分组</option>' +
-    [...groups].sort().map((g) => '<option value="' + esc(g) + '">' + esc(g) + "</option>").join("");
-  if ([...groups].includes(groupFilter)) sel.value = groupFilter;
+  const counts = new Map();
+  for (const st of roster.values()) {
+    const group = st.group || "\u9ed8\u8ba4\u7ec4";
+    counts.set(group, (counts.get(group) || 0) + 1);
+  }
+  const groups = [...counts.keys()].sort((a, b) => a.localeCompare(b, "zh"));
+  sel.innerHTML = '<option value="">\u5168\u90e8\u5206\u7ec4</option>' +
+    groups.map((g) => '<option value="' + esc(g) + '">' + esc(g) + "</option>").join("");
+  if (groups.includes(groupFilter)) sel.value = groupFilter;
   else { sel.value = ""; groupFilter = ""; }
+  if (tabs) {
+    const items = [["", "\u5168\u90e8\u6210\u5458", roster.size], ...groups.map((g) => [g, g, counts.get(g)])];
+    tabs.innerHTML = items.map(([value, label, count]) =>
+      '<button class="group-tab' + (value === groupFilter ? " active" : "") + '" data-group="' + esc(value) + '">' +
+      esc(label) + ' <span>' + count + "</span></button>").join("");
+    tabs.querySelectorAll("[data-group]").forEach((button) => {
+      button.onclick = () => {
+        groupFilter = button.dataset.group;
+        sel.value = groupFilter;
+        tabs.querySelectorAll("[data-group]").forEach((tab) => tab.classList.toggle("active", tab === button));
+        render();
+      };
+    });
+  }
 }
-
 function addMessage(text) {
   const box = $("messages");
   const d = document.createElement("div");
@@ -275,6 +296,7 @@ function runTool(name) {
     }
     case "blocklist": openBlocklist(ids); break;
     case "exportCsv": location.href = "/api/export?format=csv"; break;
+    case "exportJson": location.href = "/api/export"; break;
     case "importData": {
       $("importFile").onchange = async () => {
         const f = $("importFile").files[0];
@@ -289,21 +311,34 @@ function runTool(name) {
 }
 
 // renderBroadcastReqs shows the pending student broadcast requests in the
-// approval section; the teacher must approve before a student screen is
-// relayed to the class.
+// approval tool page; the teacher must approve before a student screen is
+// relayed to the class. New requests surface a badge on the tool strip.
+let lastReqCount = 0;
 function renderBroadcastReqs(reqs) {
   const box = $("broadcastReqs");
   const badge = $("reqBadge");
+  const toolBadge = $("toolReqBadge");
   if (!box) return;
   if (!reqs.length) {
     box.innerHTML = '<div class="hint">学生请求广播自己的屏幕时，会在此等待教师批准</div>';
     if (badge) badge.classList.add("hidden");
+    if (toolBadge) toolBadge.classList.add("hidden");
+    lastReqCount = 0;
     return;
   }
   if (badge) {
     badge.textContent = reqs.length;
     badge.classList.remove("hidden");
   }
+  if (toolBadge) {
+    toolBadge.textContent = reqs.length;
+    toolBadge.classList.remove("hidden");
+  }
+  if (reqs.length > lastReqCount) {
+    showTool("approval"); // new request: switch to the approval page
+    addMessage("📢 收到新的广播请求，请在左侧“广播审批”中处理");
+  }
+  lastReqCount = reqs.length;
   box.innerHTML = reqs.map((r) =>
     '<div class="req-item">' +
     '<div class="req-name">' + esc(r.name || r.id) + '<span class="req-ip">' + esc(r.ip || "") + "</span></div>" +
@@ -325,9 +360,6 @@ function renderBroadcastReqs(reqs) {
       }
     };
   });
-  // 展开所在 section 便于教师看到
-  const sec = box.closest(".section");
-  if (sec) sec.classList.add("open");
 }
 
 // openBroadcast shows the screen broadcast dialog (Veyon demo equivalents:
@@ -463,34 +495,51 @@ function rcWake() {
   if (mac) fetch("/api/wol", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mac }) });
 }
 
-function openBlocklist(ids, preset) {
+function openBlocklist(ids, preset, scope) {
   const mode = preset || "black";
+  const apps = scope !== "sites";
   const body =
-    '<label>模式（程序与网页共用）</label><select id="blMode">' +
+    '<label>' + (apps ? "应用规则模式" : "网页规则模式") + '</label><select id="blMode">' +
     '<option value="black"' + (mode === "black" ? " selected" : "") + ">黑名单（屏蔽列表内）</option>" +
     '<option value="white"' + (mode === "white" ? " selected" : "") + ">白名单（仅允许列表内）</option>" +
     '<option value="off">关闭管控</option>' +
     "</select>" +
-    '<label>应用控制（进程名，每行一个）</label><textarea id="blApps">steam.exe\nwegame.exe\nminecraft.exe</textarea>' +
-    '<label>网页控制（域名，每行一个）</label><textarea id="blSites">bilibili.com\ndouyin.com\niqiyi.com\nv.qq.com</textarea>' +
-    '<label><input type="checkbox" id="blUsb" checked> 侦测并禁止从U盘运行游戏程序</label>';
-  modal("规则控制", body, () => {
+    '<label>' + (apps ? "进程名（每行一个，例如 chrome.exe）" : "域名（每行一个，例如 example.com）") + '</label>' +
+    (!apps ? '<button type="button" id="loadDefaultSites">载入内置课堂黑名单</button>' : "") +
+    '<textarea id="blItems" placeholder="' + (apps ? "chrome.exe\nnotepad.exe" : "example.com\nschool.edu") + '"></textarea>' +
+    (apps ? '<label><input type="checkbox" id="blUsb" checked> 侦测并禁止从 U 盘运行游戏程序</label>' +
+      '<div class="hint">应用白名单会每 2 秒检查一次进程并结束未列出的普通应用；Windows 系统进程和天眼客户端会保留。</div>' :
+      '<div class="hint">内置黑名单包含常见游戏、视频/直播及专门成人内容网站。载入后可编辑；不要将学校、课程或软件更新站加入黑名单。白名单仅由 Windows Chrome/Edge 策略执行，其它浏览器不受网页规则限制。</div>');
+  modal(apps ? "应用程序规则" : "网页规则", body, () => {
     const m = $("blMode").value;
-    const apps = $("blApps").value.split("\n").map((s) => s.trim()).filter(Boolean);
-    const sites = $("blSites").value.split("\n").map((s) => s.trim()).filter(Boolean);
-    cmd(ids, { blocklist: { mode: m, apps, sites, block_usb_games: $("blUsb").checked } });
+    const items = $("blItems").value.split("\n").map((s) => s.trim()).filter(Boolean);
+    const rules = apps
+      ? { set_apps: true, apps_mode: m, apps: items, block_usb_games: m !== "off" && $("blUsb").checked }
+      : { set_sites: true, sites_mode: m, sites: items };
+    cmd(ids, { blocklist: rules });
   });
-}
-
-function setupSidebar() {
-  document.querySelectorAll(".section-header").forEach((h) => {
-    h.onclick = (e) => {
-      if (e.target.closest("button")) return;
-      h.parentElement.classList.toggle("open");
+  if (!apps) {
+    $("loadDefaultSites").onclick = async () => {
+      const button = $("loadDefaultSites");
+      button.disabled = true;
+      try {
+        const response = await fetch("/api/default-sites");
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const sites = await response.json();
+        $("blMode").value = "black";
+        $("blItems").value = sites.join("\n");
+        addMessage("已载入 " + sites.length + " 条内置课堂网站黑名单；提交后应用到所选学生");
+      } catch (err) {
+        addMessage("读取内置网站黑名单失败：" + err.message);
+      } finally {
+        button.disabled = false;
+      }
     };
-  });
+  }
+}
+function setupSidebar() {
   document.querySelectorAll("[data-rule]").forEach((a) => {
-    a.onclick = () => openBlocklist(selOrAll(), a.dataset.rule);
+    a.onclick = () => openBlocklist(selOrAll(), a.dataset.rule, a.dataset.scope);
   });
   document.querySelectorAll("[data-exempt]").forEach((b) => {
     b.onclick = () => {
@@ -501,14 +550,75 @@ function setupSidebar() {
     };
   });
   document.querySelectorAll("[data-export]").forEach((b) => { b.onclick = () => runTool("exportCsv"); });
+  document.querySelectorAll("[data-export-json]").forEach((b) => { b.onclick = () => runTool("exportJson"); });
   document.querySelectorAll("[data-import]").forEach((b) => { b.onclick = () => runTool("importData"); });
+}
+
+// setupToolstrip wires the 极域-style vertical tool strip: clicking a tool
+// shows its panel; 学生列表 is the default tool.
+function setupToolstrip() {
+  const btns = document.querySelectorAll(".tool-btn");
+  const layout = document.querySelector(".layout");
+  btns.forEach((b) => {
+    if (b.classList.contains("mobile-side-toggle")) {
+      b.onclick = () => {
+        layout.classList.remove("mobile-panel-open");
+        layout.classList.toggle("mobile-side-open");
+      };
+      return;
+    }
+    b.onclick = () => {
+      const wasActive = b.classList.contains("active");
+      layout.classList.remove("mobile-side-open");
+      btns.forEach((x) => x.classList.toggle("active", x === b));
+      document.querySelectorAll(".tool-page").forEach((p) => p.classList.add("hidden"));
+      const page = $("tool-" + b.dataset.tool);
+      if (page) page.classList.remove("hidden");
+      layout.classList.toggle("mobile-panel-open", !wasActive);
+    };
+  });
+}
+
+function showTool(name) {
+  const b = document.querySelector('.tool-btn[data-tool="' + name + '"]');
+  if (b) b.click();
 }
 
 function setupFilters() {
   $("q").oninput = (e) => { query = e.target.value; render(); };
-  $("grpFilter").onchange = (e) => { groupFilter = e.target.value; render(); };
+  $("grpFilter").onchange = (e) => {
+    groupFilter = e.target.value;
+    document.querySelectorAll("#groupTabs [data-group]").forEach((tab) => tab.classList.toggle("active", tab.dataset.group === groupFilter));
+    render();
+  };
   $("sortBy").onchange = (e) => { sortBy = e.target.value; render(); };
   $("hideOffline").onchange = (e) => { hideOffline = e.target.checked; render(); };
+}
+
+function setupViewTools() {
+  $("selectVisible").onclick = () => {
+    const ids = filteredStudents().map(([id]) => id);
+    const clear = ids.length > 0 && ids.every((id) => selected.has(id));
+    ids.forEach((id) => clear ? selected.delete(id) : selected.add(id));
+    render();
+  };
+  $("gridView").onclick = () => {
+    $("grid").classList.remove("list-view");
+    $("gridView").classList.add("active");
+    $("listView").classList.remove("active");
+  };
+  $("listView").onclick = () => {
+    $("grid").classList.add("list-view");
+    $("listView").classList.add("active");
+    $("gridView").classList.remove("active");
+  };
+  const setZoom = (delta) => {
+    thumbZoom = Math.max(0.7, Math.min(1.6, Math.round((thumbZoom + delta) * 10) / 10));
+    $("grid").style.setProperty("--thumb-zoom", thumbZoom);
+    $("zoomLabel").textContent = Math.round(thumbZoom * 100) + "%";
+  };
+  $("zoomOut").onclick = () => setZoom(-0.1);
+  $("zoomIn").onclick = () => setZoom(0.1);
 }
 
 // ---------- full view + remote control ----------
@@ -555,7 +665,7 @@ function setupFull() {
     const scale = img.naturalWidth / r.width;
     return { x: Math.round((e.clientX - r.left) * scale), y: Math.round((e.clientY - r.top) * scale) };
   };
-  img.onmousemove = (e) => {
+  img.onpointermove = (e) => {
     if (!controlOn || !fullId) return;
     const now = Date.now();
     if (now - lastMoveSent < 30) return;
@@ -563,13 +673,14 @@ function setupFull() {
     const p = pos(e);
     send({ type: "input", id: fullId, input: { kind: "mouse", x: p.x, y: p.y } });
   };
-  img.onmousedown = (e) => {
+  img.onpointerdown = (e) => {
     if (!controlOn || !fullId) return;
     e.preventDefault();
+    img.setPointerCapture(e.pointerId);
     const p = pos(e);
     send({ type: "input", id: fullId, input: { kind: "mouse", x: p.x, y: p.y, btn: e.button === 2 ? "right" : "left", down: true } });
   };
-  img.onmouseup = (e) => {
+  img.onpointerup = (e) => {
     if (!controlOn || !fullId) return;
     e.preventDefault();
     const p = pos(e);
@@ -596,6 +707,8 @@ function keyHandler(e) {
 // ---------- boot ----------
 setupToolbar();
 setupSidebar();
+setupToolstrip();
 setupFull();
 setupFilters();
+setupViewTools();
 connect();

@@ -1,0 +1,69 @@
+version: '1.0'
+name: tianyan-release
+displayName: TianYan Gitee Release
+
+triggers:
+  push:
+    tags:
+      include:
+        - '^v.*'
+
+stages:
+  - name: package
+    displayName: Build portable Linux packages
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@golang
+        name: package_linux
+        displayName: Build Linux amd64 and arm64
+        golangVersion: '1.16'
+        commands: |
+          set -euxo pipefail
+          mkdir -p "$HOME/sdk"
+          curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o /tmp/go.tar.gz
+          tar -C "$HOME/sdk" -xzf /tmp/go.tar.gz
+          export PATH="$HOME/sdk/go/bin:$PATH"
+          export VERSION="${GITEE_PIPELINE_GIT_TAG:-${GITEE_PIPELINE_BUILD_NUMBER}}"
+          chmod +x scripts/*.sh
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 VERSION="$VERSION" scripts/dist.sh "linux-$arch" linux
+            tar -C dist -czf "dist/tianyan-linux-$arch.tar.gz" "linux-$arch"
+          done
+          (cd dist && sha256sum tianyan-linux-*.tar.gz > SHA256SUMS.txt)
+        artifacts:
+          - name: TIAN_YAN_RELEASE
+            path:
+              - dist/tianyan-linux-amd64.tar.gz
+              - dist/tianyan-linux-arm64.tar.gz
+              - dist/SHA256SUMS.txt
+        caches:
+          - /go/pkg/mod
+        notify: []
+        strategy:
+          retry: '0'
+
+  - name: publish
+    displayName: Publish Gitee Release
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: release@gitee
+        name: publish_gitee
+        displayName: Gitee Release
+        releaseName: TianYan ${GITEE_PIPELINE_GIT_TAG}
+        description: README.md
+        tagName: ${GITEE_PIPELINE_GIT_TAG}
+        upstreamArtifact:
+          - TIAN_YAN_RELEASE
+        assertFiles:
+          - dist/tianyan-linux-amd64.tar.gz
+          - dist/tianyan-linux-arm64.tar.gz
+          - dist/SHA256SUMS.txt
+        prerelease: false
+        allowUpdate: true
+        notify: []
+        strategy:
+          retry: '0'
