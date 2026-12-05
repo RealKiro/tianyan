@@ -1,4 +1,4 @@
-; 天眼教师端 Windows 安装程序（NSIS）
+﻿; 天眼教师端 Windows 安装程序（NSIS）
 ; 构建（CI 内）：makensis -V2 -DSRCBIN=dist/windows-amd64/bin -DOUTFILE=dist/tianyan-teacher-setup.exe packaging/windows/teacher.nsi
 
 !define APPNAME "天眼教师端"

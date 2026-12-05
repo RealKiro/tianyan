@@ -1,4 +1,4 @@
-; TianYan student installer. Installation sets a mandatory admin password;
+﻿; TianYan student installer. Installation sets a mandatory admin password;
 ; the uninstaller delegates authorization and cleanup to student.exe.
 ; Build: makensis -V2 -DSRCBIN=dist/windows-amd64/bin -DSRCDOCS=dist/windows-amd64/docs -DOUTFILE=dist/tianyan-student-setup.exe packaging/windows/student.nsi
 
