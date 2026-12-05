@@ -34,7 +34,9 @@ func main() {
 	setPassword := flag.Bool("set-password", false, "设置卸载密码")
 	uninstall := flag.Bool("uninstall", false, "卸载（需要密码）")
 	pass := flag.String("pass", "", "密码（配合 -set-password / -uninstall）")
+	currentPass := flag.String("current-pass", "", "修改管理密码时的当前密码")
 	serviceCmd := flag.String("service", "", "服务模式：install | uninstall | run")
+	supervisor := flag.Bool("supervisor", false, "内部参数：运行 SYSTEM 学生端守护服务")
 	install := flag.Bool("install", false, "安装：注册开机自动启动的计划任务（需管理员运行一次）")
 	background := flag.Bool("background", false, "内部参数：由开机计划任务启动时隐藏控制台窗口")
 
@@ -58,6 +60,13 @@ func main() {
 	flag.DurationVar(&cfg.ReconnectRestart, "reconnect-restart", cfg.ReconnectRestart, "与教师端失联后持续重连失败此时长则自动重启客户端进程（0=禁用）")
 	flag.Parse()
 
+	if *supervisor {
+		if err := runSupervisorService(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	// 计划任务以 -background 启动学生端：转入无控制台窗口的后台进程。
 	if *background {
 		if err := spawnHidden(backgroundArgs(os.Args[1:])); err != nil {
@@ -68,12 +77,18 @@ func main() {
 
 	switch *serviceCmd {
 	case "install":
+		if err := requireInstallPassword(); err != nil {
+			log.Fatal(err)
+		}
 		if err := serviceInstall(); err != nil {
 			log.Fatal(err)
 		}
 		log.Println("服务已安装（开机自启）")
 		return
 	case "uninstall":
+		if err := verifyUninstallPassword(*pass); err != nil {
+			log.Fatal(err)
+		}
 		if err := serviceUninstall(); err != nil {
 			log.Fatal(err)
 		}
@@ -88,6 +103,9 @@ func main() {
 
 	// 安装：注册开机自动启动的计划任务（用户登录时以最高权限后台运行）。
 	if *install {
+		if err := requireInstallPassword(); err != nil {
+			log.Fatal(err)
+		}
 		if err := installAutostart(); err != nil {
 			log.Fatalf("install: %v（请以管理员身份运行安装命令）", err)
 		}
@@ -115,6 +133,9 @@ func main() {
 	if *setPassword {
 		p := *pass
 		if p == "" {
+			p = os.Getenv("TIANYAN_ADMIN_PASSWORD")
+		}
+		if p == "" {
 			first := promptPassword("请设置卸载密码: ")
 			second := promptPassword("请再次输入确认: ")
 			if first != second {
@@ -125,11 +146,29 @@ func main() {
 		if len(p) < 4 {
 			log.Fatal("密码至少 4 位")
 		}
+		c, loadErr := config.Load()
+		if loadErr != nil && !os.IsNotExist(loadErr) {
+			log.Fatalf("读取现有安装配置失败: %v", loadErr)
+		}
+		if loadErr != nil {
+			c = config.Student{}
+		}
+		if c.Password.Hash != "" {
+			old := *currentPass
+			if old == "" {
+				old = os.Getenv("TIANYAN_CURRENT_PASSWORD")
+			}
+			if old == "" {
+				old = promptPassword("请输入当前管理密码: ")
+			}
+			if !password.Verify(old, c.Password) {
+				log.Fatal("当前管理密码错误，未修改密码")
+			}
+		}
 		st, err := password.Hash(p)
 		if err != nil {
 			log.Fatal(err)
 		}
-		c, _ := config.Load()
 		c.Password = st
 		if err := config.Save(c); err != nil {
 			log.Fatalf("保存配置失败: %v", err)
@@ -140,16 +179,11 @@ func main() {
 
 	// 卸载：必须输入正确密码。
 	if *uninstall {
-		c, err := config.Load()
-		if err != nil {
-			log.Fatal("未找到安装配置（可能尚未安装）")
+		if err := verifyUninstallPassword(*pass); err != nil {
+			log.Fatal(err)
 		}
-		p := *pass
-		if p == "" {
-			p = promptPassword("请输入卸载密码: ")
-		}
-		if !password.Verify(p, c.Password) {
-			log.Fatal("密码错误，已取消卸载")
+		if err := supervisorUninstall(); err != nil {
+			log.Fatalf("停止学生端守护服务失败: %v", err)
 		}
 		_ = os.WriteFile(config.StopPath(), []byte("stop"), 0644)
 		time.Sleep(3 * time.Second)
@@ -386,6 +420,31 @@ func promptPassword(msg string) string {
 	return strings.TrimSpace(line)
 }
 
+func requireInstallPassword() error {
+	c, err := config.Load()
+	if err != nil || c.Password.Hash == "" || c.Password.Salt == "" {
+		return fmt.Errorf("请先设置学生端管理密码：student -set-password")
+	}
+	return nil
+}
+
+func verifyUninstallPassword(pass string) error {
+	c, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("未找到安装配置（可能尚未安装）")
+	}
+	if pass == "" {
+		pass = os.Getenv("TIANYAN_ADMIN_PASSWORD")
+	}
+	if pass == "" {
+		pass = promptPassword("请输入卸载密码: ")
+	}
+	if !password.Verify(pass, c.Password) {
+		return fmt.Errorf("密码错误，已取消卸载")
+	}
+	return nil
+}
+
 // autostartTaskName is the scheduled task that relaunches the client at
 // every user sign-in (registered by -install).
 const autostartTaskName = "TianYanStudent"
@@ -401,9 +460,56 @@ func installAutostart() error {
 		return err
 	}
 	args := installArgs(os.Args[1:])
-	cmdLine := `"` + exe + `"` + " " + strings.Join(args, " ") + " -background"
-	return exec.Command("schtasks", "/Create", "/F", "/TN", autostartTaskName,
-		"/TR", cmdLine, "/SC", "ONLOGON", "/RL", "HIGHEST").Run()
+	commandArgs := make([]string, 0, len(args)+2)
+	commandArgs = append(commandArgs, exe)
+	commandArgs = append(commandArgs, args...)
+	commandArgs = append(commandArgs, "-background")
+	quotedArgs := make([]string, 0, len(commandArgs))
+	for _, arg := range commandArgs {
+		quotedArgs = append(quotedArgs, quoteWindowsArg(arg))
+	}
+	cmdLine := strings.Join(quotedArgs, " ")
+	if err := exec.Command("schtasks", "/Create", "/F", "/TN", autostartTaskName,
+		"/TR", cmdLine, "/SC", "ONLOGON", "/RL", "HIGHEST").Run(); err != nil {
+		return fmt.Errorf("create automatic student task: %w", err)
+	}
+	if err := supervisorInstall(); err != nil {
+		_ = uninstallAutostart()
+		return fmt.Errorf("install SYSTEM watchdog service: %w", err)
+	}
+	if err := exec.Command("schtasks", "/Run", "/TN", autostartTaskName).Run(); err != nil {
+		return fmt.Errorf("start student task after installation: %w", err)
+	}
+	return nil
+}
+
+// quoteWindowsArg applies the Windows command-line quoting rules used by
+// CommandLineToArgvW, including paths with spaces and trailing backslashes.
+func quoteWindowsArg(arg string) string {
+	if arg != "" && !strings.ContainsAny(arg, " \t\n\v\"") {
+		return arg
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	slashes := 0
+	for _, r := range arg {
+		if r == '\\' {
+			slashes++
+			continue
+		}
+		if r == '"' {
+			b.WriteString(strings.Repeat("\\", slashes*2+1))
+			b.WriteRune(r)
+			slashes = 0
+			continue
+		}
+		b.WriteString(strings.Repeat("\\", slashes))
+		b.WriteRune(r)
+		slashes = 0
+	}
+	b.WriteString(strings.Repeat("\\", slashes*2))
+	b.WriteByte('"')
+	return b.String()
 }
 
 func uninstallAutostart() error {

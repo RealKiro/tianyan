@@ -56,20 +56,12 @@ func setBrowserPolicy(mode string, sites []string) error {
 	return nil
 }
 
-func browserPatterns(sites []string) []string {
-	patterns := make([]string, 0, len(sites)*2)
-	for _, site := range sites {
-		patterns = append(patterns, "*://"+site+"/*", "*://*."+site+"/*")
-	}
-	return patterns
-}
-
 func backupBrowserPolicies() error {
 	backup, _, err := registry.CreateKey(registry.LOCAL_MACHINE, browserPolicyBackup, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
 		return fmt.Errorf("block: create browser policy backup (run as administrator): %w", err)
 	}
-	if _, _, err := backup.GetDWordValue("Complete"); err == nil {
+	if _, _, err := backup.GetIntegerValue("Complete"); err == nil {
 		backup.Close()
 		return nil
 	}
@@ -176,7 +168,7 @@ func clearBrowserAllowlist() error {
 	if err != nil {
 		return fmt.Errorf("block: open browser policy backup: %w", err)
 	}
-	if _, _, err := backup.GetDWordValue("Complete"); err != nil {
+	if _, _, err := backup.GetIntegerValue("Complete"); err != nil {
 		backup.Close()
 		return nil
 	}

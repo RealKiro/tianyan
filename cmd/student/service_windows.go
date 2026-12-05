@@ -21,6 +21,18 @@ func serviceInstall() error {
 
 func serviceUninstall() error { return service.Uninstall() }
 
+func supervisorInstall() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return service.InstallSupervisor(exe)
+}
+
+func supervisorUninstall() error { return service.UninstallSupervisor() }
+
+func runSupervisorService() error { return service.RunSupervisor() }
+
 type studentSvc struct {
 	stop func()
 }

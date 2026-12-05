@@ -21,8 +21,9 @@ type Policy struct {
 }
 
 // Enforcer applies the policy. Application enforcement is polled on Windows
-// (appblock_windows.go); other platforms are currently no-ops. Website
-// enforcement uses the system hosts file (requires admin/root).
+// (appblock_windows.go) or the current desktop user's process table
+// (appblock_unix.go). Website enforcement uses the system hosts file
+// (requires admin/root).
 type Enforcer struct {
 	mu     sync.Mutex
 	policy Policy
@@ -77,8 +78,8 @@ func (e *Enforcer) UpdateApps(mode string, apps []string, blockUSBGames bool) er
 	if mode != "black" && mode != "white" && mode != "off" {
 		return fmt.Errorf("block: invalid application policy mode %q", mode)
 	}
-	if runtime.GOOS != "windows" && mode != "off" {
-		return fmt.Errorf("block: application rules are currently supported on Windows only")
+	if mode != "off" && runtime.GOOS != "windows" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return fmt.Errorf("block: application rules are not supported on %s", runtime.GOOS)
 	}
 	e.mu.Lock()
 	e.policy.AppsMode = mode
@@ -145,7 +146,7 @@ func (e *Enforcer) Policy() Policy {
 // AppLoop periodically terminates blacklisted applications until stop closes.
 func (e *Enforcer) AppLoop(stop <-chan struct{}, interval time.Duration) {
 	if interval <= 0 {
-		interval = 2 * time.Second
+		interval = 5 * time.Second
 	}
 	t := time.NewTicker(interval)
 	defer t.Stop()

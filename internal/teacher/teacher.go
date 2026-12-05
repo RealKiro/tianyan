@@ -38,9 +38,9 @@ func DefaultConfig() Config {
 		ControlPort: 5555,
 		HTTPAddr:    ":8080",
 		DataDir:     filepath.Join(os.TempDir(), "tianyan-teacher"),
-		DemoFPS:     8,
-		DemoWidth:   1600,
-		DemoQuality: 60,
+		DemoFPS:     5,
+		DemoWidth:   1280,
+		DemoQuality: 55,
 	}
 }
 
@@ -667,7 +667,7 @@ func (s *Server) teacherCaptureLoop(stopCh <-chan struct{}) {
 	cap := capture.New()
 	fps := s.cfg.DemoFPS
 	if fps <= 0 || fps > 30 {
-		fps = 8
+		fps = 5
 	}
 	t := time.NewTicker(time.Second / time.Duration(fps))
 	defer t.Stop()

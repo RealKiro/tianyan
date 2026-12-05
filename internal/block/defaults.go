@@ -1,29 +1,16 @@
 package block
 
+import "runtime"
+
 // DefaultPolicy returns the built-in classroom defaults that block common
 // games, video/entertainment, and dedicated adult-content sites. Teachers can override it from the web
 // console or configuration file. It is applied by the student client only;
 // the teacher server is never restricted.
 func DefaultPolicy() Policy {
-	return Policy{
+	p := Policy{
 		Mode:          "black",
 		BlockUSBGames: true,
-		Apps: []string{
-			"steam.exe",
-			"wegame.exe",
-			"epicgameslauncher.exe",
-			"lolclient.exe",
-			"leagueclient.exe",
-			"genshinimpact.exe",
-			"yuan-shen.exe",
-			"crossfire.exe",
-			"minecraft.exe",
-			"minecraftlauncher.exe",
-			"hmcl.exe",
-			"dota2.exe",
-			"pubg.exe",
-			"robloxplayerbeta.exe",
-		},
+		Apps:          defaultApps(),
 		Sites: []string{
 			// ---- 在线游戏（MC / 宝可梦 / 页游 / 游戏平台） ----
 			"minecraft.net",
@@ -84,6 +71,60 @@ func DefaultPolicy() Policy {
 			"steamcommunity.com",
 			"epicgames.com",
 			"gog.com",
+			"now.gg",
+			"lagged.com",
+			"gamepix.com",
+			"gamesgames.com",
+			"girlsgogames.com",
+			"unblockedgames.com",
+			"unblockedgames.net",
+			"newgrounds.com",
+			"itch.io",
+			"gameforge.com",
+			"puzzlewebgames.com",
+			"plays.org",
+			"arcadespot.com",
+
+			// ---- 网络小说 / 阅读平台 ----
+			"qidian.com",
+			"readnovel.com",
+			"17k.com",
+			"zongheng.com",
+			"hongxiu.com",
+			"xxsy.net",
+			"jjwxc.net",
+			"fanqienovel.com",
+			"qimao.com",
+			"ciweimao.com",
+			"sfacg.com",
+			"wenku8.net",
+			"webnovel.com",
+			"novelupdates.com",
+			"wattpad.com",
+			"royalroad.com",
+			"archiveofourown.org",
+
+			// ---- 漫画 / 动漫 / 动画点播 ----
+			"manhuagui.com",
+			"dm5.com",
+			"mangabz.com",
+			"kuaikanmanhua.com",
+			"dongmanmanhua.cn",
+			"manhuaren.com",
+			"colamanhua.com",
+			"ac.qq.com",
+			"manga.bilibili.com",
+			"manga.163.com",
+			"mangatoon.mobi",
+			"webtoons.com",
+			"comico.io",
+			"dilidili.com",
+			"agefans.tv",
+			"bimiacg.com",
+			"omofun.tv",
+			"anime1.me",
+			"iyf.tv",
+			"gimy.tv",
 
 			// ---- 在线视频 / 直播 / 短视频 ----
 			"bilibili.com",
@@ -108,6 +149,16 @@ func DefaultPolicy() Policy {
 			"twitch.tv",
 			"dailymotion.com",
 			"vimeo.com",
+			"kick.com",
+			"afreecatv.com",
+			"chzzk.naver.com",
+			"nicovideo.jp",
+			"niconico.jp",
+			"sooplive.co.kr",
+			"pandalive.co.kr",
+			"streamate.com",
+			"livejasmin.com",
+			"cam4.com",
 
 			// ---- 成人内容（专门提供成人内容的网站）----
 			"pornhub.com",
@@ -124,6 +175,41 @@ func DefaultPolicy() Policy {
 			"supjav.com",
 			"javbus.com",
 			"javlibrary.com",
+			"javdb.com",
+			"jav.guru",
+			"javgg.net",
+			"javmost.com",
+			"javhd.com",
+			"javfinder.is",
+			"porn.com",
+			"pornhd.com",
+			"eporner.com",
+			"porntrex.com",
+			"tnaflix.com",
+			"drtuber.com",
+			"beeg.com",
+			"4tube.com",
+			"thumbzilla.com",
+			"hclips.com",
+			"empflix.com",
+			"adultempire.com",
+			"onlyfans.com",
+			"fansly.com",
+			"manyvids.com",
+			"rule34.xxx",
+			"e621.net",
 		},
+	}
+	return p
+}
+
+func defaultApps() []string {
+	switch runtime.GOOS {
+	case "linux":
+		return []string{"steam", "steamwebhelper", "wegame", "epicgameslauncher", "leagueclient", "lol", "genshinimpact", "yuan-shen", "crossfire", "minecraft-launcher", "minecraft", "hmcl", "prismlauncher", "dota2", "pubg", "robloxplayerbeta"}
+	case "darwin":
+		return []string{"Steam", "WeGame", "Epic Games Launcher", "LeagueClient", "GenshinImpact", "YuanShen", "CrossOver", "Minecraft", "HMCL", "Prism Launcher", "Dota 2", "Roblox"}
+	default:
+		return []string{"steam.exe", "wegame.exe", "epicgameslauncher.exe", "lolclient.exe", "leagueclient.exe", "genshinimpact.exe", "yuan-shen.exe", "crossfire.exe", "minecraft.exe", "minecraftlauncher.exe", "hmcl.exe", "dota2.exe", "pubg.exe", "robloxplayerbeta.exe"}
 	}
 }

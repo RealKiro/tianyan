@@ -95,16 +95,18 @@ type Client struct {
 	raising    bool
 	exempt     bool // rule enforcement paused by the teacher (reward)
 
-	demoSess       *display.Session // active broadcast display (nil = none)
-	demoFullscreen bool
-	demoing        bool
+	demoSess        *display.Session // active broadcast display (nil = none)
+	demoFullscreen  bool
+	demoing         bool
+	broadcastActive bool // teacher broadcast command active, including unsupported displays
 
 	authNonce    string
 	authVerified bool
 	deny         map[string]bool
 
-	lastRecv      time.Time
-	pendingReboot bool
+	lastRecv       time.Time
+	pendingReboot  bool
+	teacherIfIndex int // network interface carrying the active teacher TCP session
 
 	// reconnect tracking: only a client that has been connected before may
 	// restart itself after losing the teacher (prevents boot-time restart
@@ -181,7 +183,7 @@ func (c *Client) Run() {
 	go c.offlineMonitor()
 	go c.netWatch()
 	go c.reconnectWatch()
-	go c.enforcer.AppLoop(c.stopCh, 2*time.Second)
+	go c.enforcer.AppLoop(c.stopCh, 5*time.Second)
 	go c.startVNC()
 	<-c.stopCh
 }
@@ -198,6 +200,9 @@ func (c *Client) Close() {
 		_ = c.conn.Close()
 	}
 	c.mu.Unlock()
+	if err := control.SetBroadcastPowerGuard(false); err != nil {
+		log.Printf("student: could not restore power controls on exit: %v", err)
+	}
 }
 
 func (c *Client) announceLoop() {
@@ -288,6 +293,7 @@ func (c *Client) resolveTeacherIP() string {
 func (c *Client) runConnection(conn net.Conn) {
 	c.mu.Lock()
 	c.conn = conn
+	c.teacherIfIndex = interfaceForConn(conn)
 	c.lastRecv = time.Now()
 	c.fullWanted = false
 	c.mu.Unlock()
@@ -546,6 +552,13 @@ func (c *Client) handleMessage(msg protocol.Message) {
 	case "power":
 		var p protocol.Power
 		_ = json.Unmarshal(msg.Data, &p)
+		if !p.Abort && (p.Action == "shutdown" || p.Action == "reboot") {
+			// A teacher's explicit power command takes precedence over the
+			// student-side broadcast guard.
+			if err := control.SetBroadcastPowerGuard(false); err != nil {
+				log.Printf("student: release broadcast power guard for teacher command: %v", err)
+			}
+		}
 		c.sendAck(msg.ID, c.ctrl.Power(p.Action, p.Delay, p.Abort))
 
 	case "blocklist":
@@ -775,6 +788,12 @@ func (c *Client) applyDemo(d protocol.Demo, msgID string) {
 		c.sendAck(msgID, nil)
 		return
 	}
+	c.mu.Lock()
+	c.broadcastActive = true
+	c.mu.Unlock()
+	if err := control.SetBroadcastPowerGuard(true); err != nil {
+		log.Printf("student: could not inhibit power-off during broadcast: %v", err)
+	}
 	if !display.Supported() {
 		c.sendAck(msgID, errors.New("该系统暂不支持屏幕广播显示"))
 		return
@@ -836,13 +855,17 @@ func (c *Client) closeDemo() {
 	c.mu.Lock()
 	c.demoSess = nil
 	c.demoing = false
+	c.broadcastActive = false
 	c.mu.Unlock()
+	if err := control.SetBroadcastPowerGuard(false); err != nil {
+		log.Printf("student: could not restore power controls after broadcast: %v", err)
+	}
 	c.notifyDemoing(false)
 	c.sendStatus()
 }
 
 func (c *Client) thumbLoop(done <-chan struct{}) {
-	t := time.NewTicker(500 * time.Millisecond)
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
 		select {
@@ -859,7 +882,7 @@ func (c *Client) thumbLoop(done <-chan struct{}) {
 			// SlowDownThumbnailUpdates behavior) to save bandwidth.
 			continue
 		}
-		fr, err := c.cap.Capture(480, 40)
+		fr, err := c.cap.Capture(360, 32)
 		if err != nil {
 			continue
 		}
@@ -871,7 +894,7 @@ func (c *Client) thumbLoop(done <-chan struct{}) {
 }
 
 func (c *Client) fullLoop(done <-chan struct{}) {
-	t := time.NewTicker(100 * time.Millisecond)
+	t := time.NewTicker(200 * time.Millisecond)
 	defer t.Stop()
 	for {
 		select {
@@ -886,7 +909,7 @@ func (c *Client) fullLoop(done <-chan struct{}) {
 		if !wanted || conn == nil {
 			continue
 		}
-		fr, err := c.cap.Capture(0, 70)
+		fr, err := c.cap.Capture(0, 55)
 		if err != nil {
 			continue
 		}
@@ -1029,7 +1052,18 @@ func (c *Client) offlineMonitor() {
 		connected := c.conn != nil
 		offline := connected && time.Since(c.lastRecv) > c.cfg.OfflineTimeout
 		rebooting := c.pendingReboot
+		broadcasting := c.broadcastActive
 		c.mu.Unlock()
+
+		if broadcasting {
+			if rebooting {
+				c.mu.Lock()
+				c.pendingReboot = false
+				c.mu.Unlock()
+				_ = c.ctrl.Power("reboot", 0, true)
+			}
+			continue // keep offline recovery from rebooting during a teacher broadcast
+		}
 
 		if offline && !rebooting {
 			c.mu.Lock()
@@ -1058,6 +1092,7 @@ func (c *Client) netWatch() {
 	defer t.Stop()
 	var downSince time.Time
 	locked := false
+	var recvAtLock time.Time
 	for {
 		select {
 		case <-c.stopCh:
@@ -1067,18 +1102,23 @@ func (c *Client) netWatch() {
 		if !c.cfg.NetDownLock {
 			return
 		}
-		linkUp := networkLinkUp()
+		c.mu.Lock()
+		ifIndex := c.teacherIfIndex
+		c.mu.Unlock()
+		linkUp := networkLinkUp(ifIndex)
 		c.mu.Lock()
 		conn := c.conn
+		lastRecv := c.lastRecv
 		c.mu.Unlock()
 
 		if locked {
 			// Unlock only when the cable is back AND the teacher connection
 			// has been restored.
-			if linkUp && conn != nil {
+			if linkUp && conn != nil && lastRecv.After(recvAtLock) {
 				_ = c.applyLockScreen(false, "", "", "")
 				locked = false
 				downSince = time.Time{}
+				recvAtLock = time.Time{}
 			}
 			continue
 		}
@@ -1089,12 +1129,15 @@ func (c *Client) netWatch() {
 		} else {
 			downSince = time.Time{}
 		}
-		if linkUp || conn != nil {
-			continue // only a cable pull with no teacher connection triggers
+		if linkUp {
+			continue // the teacher-facing link is still operational
 		}
 		if time.Since(downSince) < c.cfg.NetDownTimeout {
 			continue
 		}
+		c.mu.Lock()
+		recvAtLock = c.lastRecv
+		c.mu.Unlock()
 		_ = c.applyLockScreen(true, "网络已断开，请联系老师恢复网络", "", "Red")
 		locked = true
 	}
@@ -1142,19 +1185,23 @@ func (c *Client) reconnectWatch() {
 // audio, dialogs). Called before the process self-restarts.
 func (c *Client) Shutdown() {
 	c.Close()
+	_ = control.SetBroadcastPowerGuard(false)
 	time.Sleep(300 * time.Millisecond) // let Run's ctrl cleanup finish
 	_ = c.ctrl.Close()
 }
 
-// networkLinkUp reports whether any non-loopback interface is up with a
-// usable IPv4 address.
-func networkLinkUp() bool {
+// networkLinkUp reports whether the teacher-facing interface (when known) or
+// any fallback interface is operational and has a usable IPv4 address.
+func networkLinkUp(preferredIndex int) bool {
 	ifs, err := net.Interfaces()
 	if err != nil {
 		return false
 	}
 	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagRunning == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		if preferredIndex != 0 && i.Index != preferredIndex {
 			continue
 		}
 		addrs, err := i.Addrs()
@@ -1168,6 +1215,29 @@ func networkLinkUp() bool {
 		}
 	}
 	return false
+}
+
+func interfaceForConn(conn net.Conn) int {
+	addr, ok := conn.LocalAddr().(*net.TCPAddr)
+	if !ok || addr.IP == nil {
+		return 0
+	}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return 0
+	}
+	for _, iface := range ifs {
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, item := range addrs {
+			if ipnet, ok := item.(*net.IPNet); ok && ipnet.IP.Equal(addr.IP) {
+				return iface.Index
+			}
+		}
+	}
+	return 0
 }
 
 func (c *Client) notifyConnState(online bool) {

@@ -5,6 +5,7 @@ package control
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"strconv"
@@ -242,6 +243,9 @@ type winController struct {
 
 // New returns the Windows controller.
 func New() (Controller, error) {
+	if err := restoreBroadcastPowerGuard(); err != nil {
+		log.Printf("control: restore stale broadcast power policy: %v", err)
+	}
 	w, h := getScreenSize()
 	c := &winController{scrW: w, scrH: h}
 	if a, err := newWindowsAudio(); err == nil {

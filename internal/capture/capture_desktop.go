@@ -37,7 +37,9 @@ func (c *Capturer) Capture(maxWidth int, quality int) (*Frame, error) {
 			nh = 1
 		}
 		dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+		// ApproxBiLinear is much cheaper than CatmullRom for the frequent
+		// thumbnail and classroom-broadcast frames.
+		xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
 		img = dst
 		w, h = nw, nh
 	}

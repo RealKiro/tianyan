@@ -442,7 +442,7 @@ func keyboardHook(ncode, wparam, lparam uintptr) uintptr {
 
 func keyIsDown(vk uintptr) bool {
 	state, _, _ := procGetAsyncKeyState.Call(vk)
-	return int16(state)&0x8000 != 0
+	return state&0x8000 != 0
 }
 
 func wndProc(hwnd, umsg, wparam, lparam uintptr) uintptr {

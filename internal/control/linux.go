@@ -4,6 +4,7 @@ package control
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -16,7 +17,17 @@ type linuxController struct{}
 // New returns the Linux controller.
 func New() (Controller, error) { return &linuxController{}, nil }
 
-func (c *linuxController) ScreenSize() (int, int) { return 0, 0 }
+func (c *linuxController) ScreenSize() (int, int) {
+	out, err := exec.Command("xdotool", "getdisplaygeometry").Output()
+	if err != nil {
+		return 0, 0
+	}
+	var width, height int
+	if _, err := fmt.Sscanf(string(out), "%d %d", &width, &height); err != nil {
+		return 0, 0
+	}
+	return width, height
+}
 
 func (c *linuxController) MouseMove(x, y int) error {
 	return exec.Command("xdotool", "mousemove", strconv.Itoa(x), strconv.Itoa(y)).Run()
@@ -66,7 +77,19 @@ func (c *linuxController) SetMute(on bool) error {
 }
 
 func (c *linuxController) Muted() (bool, error) {
-	return false, fmt.Errorf("control: mute query not implemented on Linux")
+	out, err := exec.Command("pactl", "get-sink-mute", "@DEFAULT_SINK@").Output()
+	if err != nil {
+		return false, err
+	}
+	value := strings.TrimSpace(strings.TrimPrefix(string(out), "Mute:"))
+	switch strings.ToLower(value) {
+	case "yes":
+		return true, nil
+	case "no":
+		return false, nil
+	default:
+		return false, fmt.Errorf("control: unexpected pactl mute response %q", value)
+	}
 }
 
 func (c *linuxController) SetVolume(level int) error {
@@ -74,22 +97,33 @@ func (c *linuxController) SetVolume(level int) error {
 }
 
 func (c *linuxController) Volume() (int, error) {
-	return 0, fmt.Errorf("control: volume query not implemented on Linux")
+	out, err := exec.Command("pactl", "get-sink-volume", "@DEFAULT_SINK@").Output()
+	if err != nil {
+		return 0, err
+	}
+	for _, field := range strings.Fields(string(out)) {
+		if strings.HasSuffix(field, "%") {
+			return strconv.Atoi(strings.TrimSuffix(field, "%"))
+		}
+	}
+	return 0, fmt.Errorf("control: could not parse pactl volume response")
 }
 
 func (c *linuxController) LockScreen(on bool, text, image, color string) error {
-	state := "off"
+	command := "unlock-session"
 	if on {
-		state = "on"
+		command = "lock-session"
 	}
-	return exec.Command("xset", "dpms", "force", state).Run()
+	return exec.Command("loginctl", command).Run()
 }
 
 func (c *linuxController) BlackScreen(on bool, text string) error {
 	return c.LockScreen(on, text, "", "")
 }
 
-func (c *linuxController) LockInput(on bool) error { return nil }
+func (c *linuxController) LockInput(on bool) error {
+	return fmt.Errorf("control: desktop input locking requires a privileged compositor integration on Linux")
+}
 
 func (c *linuxController) Open(target string) error {
 	return exec.Command("xdg-open", target).Start()
@@ -121,7 +155,11 @@ func (c *linuxController) Power(action string, delaySec int, abort bool) error {
 	case "reboot":
 		return exec.Command("systemctl", "reboot").Run()
 	case "logout":
-		return exec.Command("loginctl", "terminate-session", "$XDG_SESSION_ID").Run()
+		session := strings.TrimSpace(os.Getenv("XDG_SESSION_ID"))
+		if session == "" {
+			return fmt.Errorf("control: XDG_SESSION_ID is not set")
+		}
+		return exec.Command("loginctl", "terminate-session", session).Run()
 	default:
 		return fmt.Errorf("control: unknown power action %q", action)
 	}
