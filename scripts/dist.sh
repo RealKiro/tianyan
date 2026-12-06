@@ -29,7 +29,11 @@ build() { # build <pkg> <output>
     export CC="$(xcrun -f clang) -arch x86_64"
   fi
   CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \
-    go build -trimpath -ldflags "$LDFLAGS" -o "$1" "$2"
+    if [ "$GOOS" = "windows" ] && [ "$2" = "./cmd/teacher" ]; then
+      go build -trimpath -ldflags "$LDFLAGS -H=windowsgui" -o "$1" "$2"
+    else
+      go build -trimpath -ldflags "$LDFLAGS" -o "$1" "$2"
+    fi
 }
 
 # The teacher binary is only meaningful on desktop platforms.

@@ -6,6 +6,9 @@ package main
 import (
 	"flag"
 	"log"
+	"os/exec"
+	"runtime"
+	"strings"
 	"time"
 
 	"tianyan/internal/dock"
@@ -42,9 +45,25 @@ func main() {
 	}
 
 	startTeacherBar(s, *noToolbar)
+	openTeacherConsole(cfg.HTTPAddr)
 
 	log.Printf("天眼教师端启动（控制台 http://localhost%s）", cfg.HTTPAddr)
 	log.Fatal(s.Run())
+}
+
+func openTeacherConsole(addr string) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "http://localhost" + addr
+	}
+	if !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
+		addr = "http://" + addr
+	}
+	if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", addr).Start(); err != nil {
+		log.Printf("teacher: open console: %v", err)
+	}
 }
 
 // startTeacherBar shows the quick-action toolbar docked to the top edge.
