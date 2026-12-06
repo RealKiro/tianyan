@@ -52,16 +52,22 @@ func main() {
 }
 
 func openTeacherConsole(addr string) {
-	if runtime.GOOS != "windows" {
-		return
-	}
 	if strings.HasPrefix(addr, ":") {
 		addr = "http://localhost" + addr
 	}
 	if !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
 		addr = "http://" + addr
 	}
-	if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", addr).Start(); err != nil {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", addr)
+	case "darwin":
+		cmd = exec.Command("open", addr)
+	default:
+		cmd = exec.Command("xdg-open", addr)
+	}
+	if err := cmd.Start(); err != nil {
 		log.Printf("teacher: open console: %v", err)
 	}
 }

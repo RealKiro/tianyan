@@ -47,12 +47,12 @@ func (c *client) send(kind string, data any) error {
 func (c *client) connect(host, name string) {
 	conn, err := net.Dial("tcp", host+":5555")
 	if err != nil {
-		c.status = "连接失败: " + err.Error()
+		c.status = "Connection failed: " + err.Error()
 		return
 	}
 	c.mu.Lock()
 	c.conn = conn
-	c.status = "已连接 " + host + ":5555"
+	c.status = "Connected to " + host + ":5555"
 	c.mu.Unlock()
 	_ = c.send("hello", map[string]any{"name": name, "hostname": name, "os": "mobile-go", "width": 0, "height": 0, "version": "mobile-go"})
 }
@@ -73,7 +73,7 @@ func main() {
 
 func run(w *app.Window, role string) error {
 	th := material.NewTheme()
-	c := &client{role: role, status: "未连接"}
+	c := &client{role: role, status: "Offline"}
 	var ops op.Ops
 	ip, name := new(widget.Editor), new(widget.Editor)
 	ip.SingleLine, name.SingleLine = true, true
@@ -92,15 +92,15 @@ func run(w *app.Window, role string) error {
 			gtx := app.NewContext(&ops, e)
 			layout.Flex{Axis: layout.Vertical, Spacing: layout.SpaceStart}.Layout(gtx,
 				layout.Rigid(material.H4(th, "TianYan "+role).Layout),
-				layout.Rigid(func(gtx C) D { return material.Editor(th, ip, "教师 IP").Layout(gtx) }),
-				layout.Rigid(func(gtx C) D { return material.Editor(th, name, "名称").Layout(gtx) }),
-				layout.Rigid(func(gtx C) D { return material.Button(th, connect, "连接").Layout(gtx) }),
+				layout.Rigid(func(gtx C) D { return material.Editor(th, ip, "Teacher IP").Layout(gtx) }),
+				layout.Rigid(func(gtx C) D { return material.Editor(th, name, "Name").Layout(gtx) }),
+				layout.Rigid(func(gtx C) D { return material.Button(th, connect, "Connect").Layout(gtx) }),
 				layout.Rigid(material.Body1(th, c.status).Layout),
 				layout.Rigid(func(gtx C) D {
 					return layout.Flex{Spacing: layout.SpaceEvenly}.Layout(gtx,
-						layout.Flexed(1, material.Button(th, raise, "举手").Layout),
-						layout.Flexed(1, material.Button(th, message, "消息").Layout),
-						layout.Flexed(1, material.Button(th, broadcast, "广播请求").Layout))
+						layout.Flexed(1, material.Button(th, raise, "Raise hand").Layout),
+						layout.Flexed(1, material.Button(th, message, "Message").Layout),
+						layout.Flexed(1, material.Button(th, broadcast, "Broadcast request").Layout))
 				}),
 			)
 			if connect.Clicked(gtx) {
@@ -110,7 +110,7 @@ func run(w *app.Window, role string) error {
 				go c.send("raise", map[string]any{"on": true})
 			}
 			if message.Clicked(gtx) {
-				go c.send("chat", map[string]any{"text": "移动端消息"})
+				go c.send("chat", map[string]any{"text": "Tablet message"})
 			}
 			if broadcast.Clicked(gtx) {
 				go c.send("broadcast_req", map[string]any{})
