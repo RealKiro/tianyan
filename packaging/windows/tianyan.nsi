@@ -1,3 +1,4 @@
+﻿Unicode true
 ; Unified TianYan installer.
 ; The Components page selects Student (default) and/or Teacher.
 ; Build with:
