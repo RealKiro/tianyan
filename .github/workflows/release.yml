@@ -154,7 +154,7 @@ jobs:
 
   release:
     needs: [build, build_android, build_harmony]
-    if: ${{ needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
+    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
