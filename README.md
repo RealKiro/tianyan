@@ -78,7 +78,8 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 # go run ./cmd/student -key 你的密钥
 
 # 学生端小工具栏
-# 打开 http://127.0.0.1:5600
+# Windows 学生端启动后会自动显示原生悬浮工具栏，无需打开浏览器或访问 5600 端口。
+# 学生端只主动连接教师端控制端口（默认 TCP 5555）；5600 当前未提供本地 HTTP 服务。
 ```
 
 常用教师端参数：`-demo-fps 5`、`-demo-width 1280`、`-demo-quality 55`（屏幕广播的默认低带宽参数，可按课堂设备调高；学生屏幕转播默认 5 fps、质量 55）、`-no-toolbar`（隐藏顶部快捷工具栏）。

@@ -74,15 +74,9 @@ jobs:
           & $makensis -V2 `
             -DSRCBIN="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/bin" `
             -DSRCDOCS="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/docs" `
-            -DOUTFILE="$env:GITHUB_WORKSPACE/dist/tianyan-student-setup.exe" `
-            packaging/windows/student.nsi
-          if ($LASTEXITCODE -ne 0) { throw "Student installer compilation failed with exit code $LASTEXITCODE" }
-          & $makensis -V2 `
-            -DSRCBIN="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/bin" `
-            -DSRCDOCS="$env:GITHUB_WORKSPACE/dist/${{ matrix.name }}/docs" `
-            -DOUTFILE="$env:GITHUB_WORKSPACE/dist/tianyan-teacher-setup.exe" `
-            packaging/windows/teacher.nsi
-          if ($LASTEXITCODE -ne 0) { throw "Teacher installer compilation failed with exit code $LASTEXITCODE" }
+            -DOUTFILE="$env:GITHUB_WORKSPACE/dist/tianyan-setup.exe" `
+            packaging/windows/tianyan.nsi
+          if ($LASTEXITCODE -ne 0) { throw "Unified installer compilation failed with exit code $LASTEXITCODE" }
 
       - name: macOS dmg
         if: matrix.dmg == '1'
