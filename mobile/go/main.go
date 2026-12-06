@@ -185,7 +185,7 @@ func run(w *app.Window, role string) error {
 				go c.connect(ip.Text(), name.Text())
 			}
 			if raise.Clicked(gtx) && role == "student" {
-				go c.send("raise", map[string]any{"on": true})
+				go c.send("raise_hand", map[string]any{"on": true})
 			} else if raise.Clicked(gtx) && role == "teacher" {
 				go c.broadcast("lockscreen", map[string]any{"on": true, "text": "Classroom control"})
 			}
@@ -195,7 +195,9 @@ func run(w *app.Window, role string) error {
 				go c.broadcast("chat", map[string]any{"text": "Message from teacher"})
 			}
 			if broadcast.Clicked(gtx) && role == "student" {
-				go c.send("broadcast_req", map[string]any{})
+				go c.send("broadcast_request", map[string]any{})
+			} else if broadcast.Clicked(gtx) && role == "teacher" {
+				go c.broadcast("demo", map[string]any{"on": true, "fullscreen": true, "source": "teacher"})
 			}
 			e.Frame(gtx.Ops)
 		}
