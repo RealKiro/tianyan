@@ -122,8 +122,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Generate temporary test signing key
+        working-directory: mobile/android
+        shell: bash
+        run: |
+          keytool -genkeypair -v \
+            -keystore ci-release.keystore \
+            -storepass android -keypass android \
+            -alias tianyan-test -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=TianYan CI, OU=Test, O=TianYan, L=CI, ST=CI, C=CN"
       - name: Build release APK
         working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE: ci-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: android
+          ANDROID_KEY_ALIAS: tianyan-test
+          ANDROID_KEY_PASSWORD: android
         run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
         with:
