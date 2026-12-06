@@ -21,12 +21,13 @@ type C = layout.Context
 type D = layout.Dimensions
 
 type client struct {
-	mu       sync.Mutex
-	conn     net.Conn
-	role     string
-	status   string
-	students int
-	listener net.Listener
+	mu           sync.Mutex
+	conn         net.Conn
+	role         string
+	status       string
+	students     int
+	listener     net.Listener
+	studentsConn map[net.Conn]struct{}
 }
 
 var defaultRole = "student"
@@ -41,6 +42,7 @@ func (c *client) startTeacher() {
 	}
 	c.mu.Lock()
 	c.listener = ln
+	c.studentsConn = make(map[net.Conn]struct{})
 	c.status = "Teacher listening on TCP 5555"
 	c.mu.Unlock()
 	for {
@@ -64,8 +66,41 @@ func (c *client) acceptStudent(conn net.Conn) {
 	}
 	c.mu.Lock()
 	c.students++
+	c.studentsConn[conn] = struct{}{}
 	c.status = fmt.Sprintf("Teacher online, %d student(s)", c.students)
 	c.mu.Unlock()
+	for {
+		var next [5]byte
+		if _, err := io.ReadFull(conn, next[:]); err != nil {
+			break
+		}
+		if next[0] != 1 {
+			break
+		}
+		body := make([]byte, binary.BigEndian.Uint32(next[1:]))
+		if _, err := io.ReadFull(conn, body); err != nil {
+			break
+		}
+	}
+	c.mu.Lock()
+	delete(c.studentsConn, conn)
+	if c.students > 0 {
+		c.students--
+	}
+	c.status = fmt.Sprintf("Teacher online, %d student(s)", c.students)
+	c.mu.Unlock()
+}
+
+func (c *client) broadcast(kind string, data any) {
+	b, _ := json.Marshal(map[string]any{"type": kind, "data": data})
+	h := []byte{1, 0, 0, 0, 0}
+	binary.BigEndian.PutUint32(h[1:], uint32(len(b)))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for conn := range c.studentsConn {
+		_, _ = conn.Write(h)
+		_, _ = conn.Write(b)
+	}
 }
 
 func (c *client) send(kind string, data any) error {
@@ -151,9 +186,13 @@ func run(w *app.Window, role string) error {
 			}
 			if raise.Clicked(gtx) && role == "student" {
 				go c.send("raise", map[string]any{"on": true})
+			} else if raise.Clicked(gtx) && role == "teacher" {
+				go c.broadcast("lockscreen", map[string]any{"on": true, "text": "Classroom control"})
 			}
 			if message.Clicked(gtx) && role == "student" {
 				go c.send("chat", map[string]any{"text": "Tablet message"})
+			} else if message.Clicked(gtx) && role == "teacher" {
+				go c.broadcast("chat", map[string]any{"text": "Message from teacher"})
 			}
 			if broadcast.Clicked(gtx) && role == "student" {
 				go c.send("broadcast_req", map[string]any{})
