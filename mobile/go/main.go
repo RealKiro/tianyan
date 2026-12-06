@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
@@ -20,13 +21,52 @@ type C = layout.Context
 type D = layout.Dimensions
 
 type client struct {
-	mu     sync.Mutex
-	conn   net.Conn
-	role   string
-	status string
+	mu       sync.Mutex
+	conn     net.Conn
+	role     string
+	status   string
+	students int
+	listener net.Listener
 }
 
 var defaultRole = "student"
+
+func (c *client) startTeacher() {
+	ln, err := net.Listen("tcp", ":5555")
+	if err != nil {
+		c.mu.Lock()
+		c.status = "Teacher listen failed: " + err.Error()
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Lock()
+	c.listener = ln
+	c.status = "Teacher listening on TCP 5555"
+	c.mu.Unlock()
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go c.acceptStudent(conn)
+	}
+}
+
+func (c *client) acceptStudent(conn net.Conn) {
+	defer conn.Close()
+	var header [5]byte
+	if _, err := io.ReadFull(conn, header[:]); err != nil || header[0] != 1 {
+		return
+	}
+	payload := make([]byte, binary.BigEndian.Uint32(header[1:]))
+	if _, err := io.ReadFull(conn, payload); err != nil {
+		return
+	}
+	c.mu.Lock()
+	c.students++
+	c.status = fmt.Sprintf("Teacher online, %d student(s)", c.students)
+	c.mu.Unlock()
+}
 
 func (c *client) send(kind string, data any) error {
 	c.mu.Lock()
@@ -74,6 +114,9 @@ func main() {
 func run(w *app.Window, role string) error {
 	th := material.NewTheme()
 	c := &client{role: role, status: "Offline"}
+	if role == "teacher" {
+		go c.startTeacher()
+	}
 	var ops op.Ops
 	ip, name := new(widget.Editor), new(widget.Editor)
 	ip.SingleLine, name.SingleLine = true, true
@@ -103,16 +146,16 @@ func run(w *app.Window, role string) error {
 						layout.Flexed(1, material.Button(th, broadcast, "Broadcast request").Layout))
 				}),
 			)
-			if connect.Clicked(gtx) {
+			if connect.Clicked(gtx) && role == "student" {
 				go c.connect(ip.Text(), name.Text())
 			}
-			if raise.Clicked(gtx) {
+			if raise.Clicked(gtx) && role == "student" {
 				go c.send("raise", map[string]any{"on": true})
 			}
-			if message.Clicked(gtx) {
+			if message.Clicked(gtx) && role == "student" {
 				go c.send("chat", map[string]any{"text": "Tablet message"})
 			}
-			if broadcast.Clicked(gtx) {
+			if broadcast.Clicked(gtx) && role == "student" {
 				go c.send("broadcast_req", map[string]any{})
 			}
 			e.Frame(gtx.Ops)
