@@ -1,5 +1,7 @@
 # TianYan 原生移动客户端
 
+Android/iOS 移动客户端统一使用 Go + Gio 编写界面和通信代码，不使用 WebView 或浏览器壳；教师端/学生端通过构建参数切换。HarmonyOS 使用 ArkUI 外壳，协议和业务语义保持一致。
+
 所有端统一使用教师控制 TCP `5555` 的长度前缀 JSON 协议，因此 PC 教师端可以直接连接 Android、HarmonyOS、iOS 学生端；移动教师端也可以监听同一协议管理 PC 学生端。
 
 | 平台 | 学生端 | 教师端 | 侧载产物 |

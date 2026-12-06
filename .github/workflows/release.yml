@@ -133,36 +133,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Restore fixed test signing key
-        working-directory: mobile/android
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27.x' }
+      - name: Build Go/Gio Android teacher and student APKs
+        working-directory: mobile/go
         shell: bash
-        env:
-          ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
         run: |
-          if [ -z "$ANDROID_TEST_KEYSTORE_B64" ]; then
-            echo "No fixed test keystore configured; building an unsigned APK"
-          else
+          go install gioui.org/cmd/gogio@v0.9.0
+          gogio -target android -appid io.tianyan.student -o tianyan-student.apk -ldflags '-X main.defaultRole=student' .
+          gogio -target android -appid io.tianyan.teacher -o tianyan-teacher.apk -ldflags '-X main.defaultRole=teacher' .
+      - name: Apply fixed test signature when configured
+        working-directory: mobile/go
+        env: { ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }} }
+        shell: bash
+        run: |
+          if [ -n "$ANDROID_TEST_KEYSTORE_B64" ]; then
             echo "$ANDROID_TEST_KEYSTORE_B64" | base64 --decode > ci-release.keystore
+            for apk in tianyan-student.apk tianyan-teacher.apk; do
+              zipalign -f 4 "$apk" "aligned-$apk"
+              apksigner sign --ks ci-release.keystore --ks-pass pass:android --ks-key-alias tianyan-test --key-pass pass:android --out "$apk" "aligned-$apk"
+            done
+          else
+            echo "No fixed test keystore configured; keeping unsigned APKs"
           fi
-      - name: Build release APK
-        working-directory: mobile/android
-        env:
-          ANDROID_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 != '' && 'ci-release.keystore' || '' }}
-          ANDROID_KEYSTORE_PASSWORD: android
-          ANDROID_KEY_ALIAS: tianyan-test
-          ANDROID_KEY_PASSWORD: android
-        run: gradle -PversionCode=${{ github.run_number }} -PversionName=${{ github.ref_name }} assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-android
-          path: mobile/android/app/build/outputs/apk/release/*.apk
+          path: mobile/go/*.apk
           if-no-files-found: error
           retention-days: 3
 
