@@ -30,7 +30,7 @@ jobs:
           - { os: ubuntu-latest, name: linux-arm64, goos: linux, goarch: arm64, cgo: "0", deb: "1", debarch: arm64 }
           # 统信 UOS（deb；LoongArch / 旧 MIPS 机型）
           - { os: ubuntu-latest, name: uos-loong64, goos: linux, goarch: loong64, cgo: "0", deb: "1", debarch: loong64 }
-          - { os: ubuntu-latest, name: uos-mips64el, goos: linux, goarch: mips64le, cgo: "0" }
+          - { os: ubuntu-latest, name: uos-mips64el, goos: linux, goarch: mips64le, cgo: "0", deb: "1", debarch: mips64el }
           # 麒麟操作系统（deb；arm64 机型如飞腾/鲲鹏）
           - { os: ubuntu-latest, name: kylin-arm64, goos: linux, goarch: arm64, cgo: "0", deb: "1", debarch: arm64, tag: kylin }
           # macOS（dmg；原生 cgo 编译；Intel + Apple Silicon）
@@ -99,18 +99,6 @@ jobs:
                dist/tianyan-student-kylin_${VERSION#v}_${{ matrix.debarch }}.deb
           fi
 
-      - name: Pack portable tar.gz / zip
-        shell: bash
-        run: |
-          cd dist
-          tar czf "tianyan-${{ matrix.name }}.tar.gz" "${{ matrix.name }}"
-
-      - name: Pack Windows zip
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "dist/${{ matrix.name }}" -DestinationPath "dist/tianyan-${{ matrix.name }}.zip"
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -119,13 +107,54 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.deb
-            dist/*.tar.gz
-            dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  build_android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build release APK
+        working-directory: mobile/android
+        run: gradle assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-android
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  # HarmonyOS builds require DevEco Studio command-line tools and signing
+  # credentials. Enable this job after registering a self-hosted runner with
+  # labels [self-hosted, harmony] and setting repository variable HARMONY_CI=true.
+  build_harmony:
+    name: Build HarmonyOS HAP
+    if: ${{ vars.HARMONY_CI == 'true' }}
+    runs-on: [self-hosted, harmony]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build HAP with DevEco
+        working-directory: mobile/harmony
+        shell: bash
+        run: ./hvigorw assembleHap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-harmony
+          path: mobile/harmony/**/build/default/outputs/default/*.hap
           if-no-files-found: error
           retention-days: 3
 
   release:
-    needs: build
+    needs: [build, build_android, build_harmony]
+    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -139,7 +168,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.tar.gz" -o -name "*.zip" \) \
+          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.apk" -o -name "*.hap" \) \
             -exec cp {} release/ \;
           test -n "$(find release -maxdepth 1 -type f -print -quit)"
           (cd release && sha256sum * > SHA256SUMS.txt)

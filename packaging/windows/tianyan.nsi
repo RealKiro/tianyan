@@ -39,47 +39,6 @@ Var UninstallDialog
 Var UninstallPassword
 Var UninstallPasswordControl
 
-Function StudentPasswordPage
-  SectionGetFlags ${SecStudent} $0
-  IntOp $0 $0 & ${SF_SELECTED}
-  ${If} $0 == 0
-    Abort
-  ${EndIf}
-  nsDialogs::Create 1018
-  Pop $InstallDialog
-  ${If} $InstallDialog == error
-    Abort
-  ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "请为学生端设置管理密码（至少 4 个字符）。"
-  Pop $0
-  ${NSD_CreatePassword} 0 32u 100% 14u ""
-  Pop $InstallPasswordControl
-  ${NSD_CreateLabel} 0 58u 100% 20u "该密码用于打开学生端设置和卸载学生端。"
-  Pop $0
-  ${NSD_CreatePassword} 0 82u 100% 14u ""
-  Pop $InstallPasswordConfirmControl
-  nsDialogs::Show
-FunctionEnd
-
-Function StudentPasswordPageLeave
-  SectionGetFlags ${SecStudent} $0
-  IntOp $0 $0 & ${SF_SELECTED}
-  ${If} $0 == 0
-    Return
-  ${EndIf}
-  ${NSD_GetText} $InstallPasswordControl $InstallPassword
-  ${NSD_GetText} $InstallPasswordConfirmControl $InstallPasswordConfirm
-  StrLen $0 $InstallPassword
-  ${If} $0 < 4
-    MessageBox MB_ICONSTOP|MB_OK "学生端管理密码至少需要 4 个字符。"
-    Abort
-  ${EndIf}
-  ${If} $InstallPassword != $InstallPasswordConfirm
-    MessageBox MB_ICONSTOP|MB_OK "两次输入的密码不一致。"
-    Abort
-  ${EndIf}
-FunctionEnd
-
 Function un.StudentPasswordPage
   IfFileExists "$INSTDIR\student.exe" 0 un.NoStudentPassword
   nsDialogs::Create 1018
@@ -149,6 +108,47 @@ Function .onInit
   ; Student is the safe/default choice. Teacher can be checked on the
   ; Components page; both can be selected for a combined classroom PC.
   SectionSetFlags ${SecTeacher} 0
+FunctionEnd
+
+Function StudentPasswordPage
+  SectionGetFlags ${SecStudent} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  ${If} $0 == 0
+    Abort
+  ${EndIf}
+  nsDialogs::Create 1018
+  Pop $InstallDialog
+  ${If} $InstallDialog == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 24u "请为学生端设置管理密码（至少 4 个字符）。"
+  Pop $0
+  ${NSD_CreatePassword} 0 32u 100% 14u ""
+  Pop $InstallPasswordControl
+  ${NSD_CreateLabel} 0 58u 100% 20u "该密码用于打开学生端设置和卸载学生端。"
+  Pop $0
+  ${NSD_CreatePassword} 0 82u 100% 14u ""
+  Pop $InstallPasswordConfirmControl
+  nsDialogs::Show
+FunctionEnd
+
+Function StudentPasswordPageLeave
+  SectionGetFlags ${SecStudent} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  ${If} $0 == 0
+    Return
+  ${EndIf}
+  ${NSD_GetText} $InstallPasswordControl $InstallPassword
+  ${NSD_GetText} $InstallPasswordConfirmControl $InstallPasswordConfirm
+  StrLen $0 $InstallPassword
+  ${If} $0 < 4
+    MessageBox MB_ICONSTOP|MB_OK "学生端管理密码至少需要 4 个字符。"
+    Abort
+  ${EndIf}
+  ${If} $InstallPassword != $InstallPasswordConfirm
+    MessageBox MB_ICONSTOP|MB_OK "两次输入的密码不一致。"
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Section -Core
