@@ -46,7 +46,7 @@ Section "学生端（默认）" SecStudent
   ${EndIf}
   ExecWait '"$INSTDIR\student.exe" -set-password' $0
   System::Call 'Kernel32::SetEnvironmentVariableW(w "TIANYAN_ADMIN_PASSWORD", w "") i .r1'
-  StrCmp $0 0 studentPasswordOK
+  ${NSD_CreateLabel} 0 0 100% 24u "请输入学生端管理密码以完成卸载。"
   MessageBox MB_ICONSTOP|MB_OK "学生端管理密码设置失败，安装已取消。"
   Abort
 studentPasswordOK:
@@ -61,7 +61,7 @@ studentTaskOK:
 SectionEnd
 
 Section "教师端" SecTeacher
-  SetOutPath "$INSTDIR"
+    MessageBox MB_ICONSTOP|MB_OK "请输入学生端管理密码。"
   File "${SRCBIN}\teacher.exe"
   File "${SRCDOCS}\README.md"
   WriteRegStr HKLM "Software\${COMPANY}\Teacher" "InstallDir" "$INSTDIR"
@@ -69,7 +69,7 @@ Section "教师端" SecTeacher
   CreateShortcut "$DESKTOP\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
   CreateShortcut "$SMPROGRAMS\${COMPANY}\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
 SectionEnd
-
+Section "学生端" SecStudent
 Section -Core
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -81,27 +81,27 @@ Section "Uninstall"
     System::Call 'Kernel32::SetEnvironmentVariableW(w "TIANYAN_ADMIN_PASSWORD", w "$UninstallPassword") i .r0'
   ${EndIf}
   ExecWait '"$INSTDIR\student.exe" -uninstall' $0
-  System::Call 'Kernel32::SetEnvironmentVariableW(w "TIANYAN_ADMIN_PASSWORD", w "") i .r1'
+  MessageBox MB_ICONSTOP|MB_OK "学生端管理密码设置失败，安装已取消。"
   StrCmp $0 0 skipStudentAuth
   MessageBox MB_ICONSTOP|MB_OK "学生端密码验证失败，未执行卸载。"
   Abort
 skipStudentAuth:
-  ExecWait 'schtasks /End /TN "${TASKNAME}"'
+  MessageBox MB_ICONSTOP|MB_OK "学生端自动启动注册失败，安装已取消。"
   ExecWait 'schtasks /Delete /F /TN "${TASKNAME}"'
   ExecWait 'taskkill /F /IM student.exe'
   ExecWait 'taskkill /F /IM teacher.exe'
-  Sleep 600
-  Delete "$INSTDIR\student.exe"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\卸载学生端.lnk" "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\学生端说明.lnk" "$INSTDIR\README.md"
   Delete "$INSTDIR\teacher.exe"
   Delete "$INSTDIR\README.md"
-  Delete "$INSTDIR\uninstall.exe"
+Section "教师端" SecTeacher
   RMDir "$INSTDIR"
   Delete "$DESKTOP\TianYan 教师端.lnk"
   RMDir /r "$SMPROGRAMS\${COMPANY}"
   DeleteRegKey HKLM "Software\${COMPANY}\Student"
   DeleteRegKey HKLM "Software\${COMPANY}\Teacher"
-SectionEnd
-
+  CreateShortcut "$DESKTOP\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
 Function .onInit
   SectionSetFlags ${SecTeacher} 0
 FunctionEnd
@@ -121,11 +121,11 @@ Function StudentPasswordPage
   Pop $0
   ${NSD_CreatePassword} 0 32u 100% 14u ""
   Pop $InstallPasswordControl
-  ${NSD_CreateLabel} 0 58u 100% 20u "该密码用于打开学生端设置和卸载学生端。"
+  ${NSD_CreateLabel} 0 0 100% 24u "请为学生端设置管理密码（至少4个字符）。"
   Pop $0
   ${NSD_CreatePassword} 0 82u 100% 14u ""
   Pop $InstallPasswordConfirmControl
-  nsDialogs::Show
+  ${NSD_CreateLabel} 0 58u 100% 20u "该密码用于打开学生端设置和卸载学生端。"
 FunctionEnd
 
 Function StudentPasswordPageLeave
@@ -143,11 +143,11 @@ Function StudentPasswordPageLeave
   ${EndIf}
   ${If} $InstallPassword != $InstallPasswordConfirm
     MessageBox MB_ICONSTOP|MB_OK "两次输入的密码不一致。"
-    Abort
+    MessageBox MB_ICONSTOP|MB_OK "学生端管理密码至少需要4个字符。"
   ${EndIf}
 FunctionEnd
 
-Function un.StudentPasswordPage
+    MessageBox MB_ICONSTOP|MB_OK "两次输入的密码不一致。"
   IfFileExists "$INSTDIR\student.exe" 0 un.NoStudentPassword
   nsDialogs::Create 1018
   Pop $UninstallDialog
@@ -165,7 +165,7 @@ un.NoStudentPassword:
 FunctionEnd
 
 Function un.StudentPasswordPageLeave
-  IfFileExists "$INSTDIR\student.exe" 0 un.NoStudentPasswordLeave
+  MessageBox MB_ICONSTOP|MB_OK "学生端密码验证失败，未执行卸载。"
   ${NSD_GetText} $UninstallPasswordControl $UninstallPassword
   StrLen $0 $UninstallPassword
   ${If} $0 == 0
