@@ -1,9 +1,6 @@
 name: Release
 
-# Build desktop packages and publish them to the GitHub Release for the tag.
-# Windows: NSIS installers and portable zip. Linux: deb and tar.gz.
-# macOS: dmg. Mobile tablets use the browser-based teacher console; no native
-# Android APK or HarmonyOS HAP is published until those clients are implemented.
+# Build platform installer bundles and publish them to the GitHub Release for the tag.
 
 on:
   push:
@@ -158,10 +155,14 @@ jobs:
           else
             echo "No fixed test keystore configured; keeping unsigned APKs"
           fi
+      - name: Bundle Android teacher and student packages
+        working-directory: mobile/go
+        shell: bash
+        run: zip tianyan-android-installers.zip tianyan-student.apk tianyan-teacher.apk
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-android
-          path: mobile/go/*.apk
+          path: mobile/go/tianyan-android-installers.zip
           if-no-files-found: error
           retention-days: 3
 
@@ -224,7 +225,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.zip" -o -name "*.apk" -o -name "*.hap" \) \
+          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.zip" -o -name "*.hap" \) \
             -exec cp {} release/ \;
           test -n "$(find release -maxdepth 1 -type f -print -quit)"
           (cd release && sha256sum * > SHA256SUMS.txt)
@@ -233,5 +234,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
           files: release/*
           generate_release_notes: true
