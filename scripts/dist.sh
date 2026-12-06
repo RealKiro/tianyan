@@ -28,7 +28,7 @@ build() { # build <pkg> <output>
   if [ "$GOOS" = "darwin" ] && [ "${GOARCH:-}" = "amd64" ] && [ "$(uname -m)" = "arm64" ]; then
     export CC="$(xcrun -f clang) -arch x86_64"
   fi
-  if [ "$GOOS" = "windows" ] && [ "$2" = "./cmd/teacher" ]; then
+  if [ "$GOOS" = "windows" ]; then
     CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \
       go build -trimpath -ldflags "$LDFLAGS -H=windowsgui" -o "$1" "$2"
   else
