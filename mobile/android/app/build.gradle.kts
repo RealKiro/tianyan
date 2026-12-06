@@ -4,7 +4,13 @@ plugins {
 }
 
 android { namespace = "io.tianyan.student"; compileSdk = 35
-    defaultConfig { applicationId = "io.tianyan.student"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0" }
+    defaultConfig {
+        applicationId = "io.tianyan.student"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = providers.gradleProperty("versionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("versionName").orElse("0.1.0").get()
+    }
     signingConfigs {
         create("release") {
             val store = System.getenv("ANDROID_KEYSTORE")
@@ -16,7 +22,13 @@ android { namespace = "io.tianyan.student"; compileSdk = 35
             }
         }
     }
-    buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("release") } }
+    buildTypes {
+        getByName("release") {
+            if (!System.getenv("ANDROID_KEYSTORE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

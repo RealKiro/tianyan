@@ -122,23 +122,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Generate temporary test signing key
+      - name: Restore fixed test signing key
         working-directory: mobile/android
         shell: bash
+        env:
+          ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore ci-release.keystore \
-            -storepass android -keypass android \
-            -alias tianyan-test -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=TianYan CI, OU=Test, O=TianYan, L=CI, ST=CI, C=CN"
+          if [ -z "$ANDROID_TEST_KEYSTORE_B64" ]; then
+            echo "No fixed test keystore configured; building an unsigned APK"
+          else
+            echo "$ANDROID_TEST_KEYSTORE_B64" | base64 --decode > ci-release.keystore
+          fi
       - name: Build release APK
         working-directory: mobile/android
         env:
-          ANDROID_KEYSTORE: ci-release.keystore
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 != '' && 'ci-release.keystore' || '' }}
           ANDROID_KEYSTORE_PASSWORD: android
           ANDROID_KEY_ALIAS: tianyan-test
           ANDROID_KEY_PASSWORD: android
-        run: gradle assembleRelease
+        run: gradle -PversionCode=${{ github.run_number }} -PversionName=${{ github.ref_name }} assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-android
