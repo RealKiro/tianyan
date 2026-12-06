@@ -94,6 +94,7 @@ jobs:
         shell: bash
         run: |
           scripts/make-deb.sh "${{ matrix.name }}" "${{ matrix.debarch }}"
+          scripts/make-deb-teacher.sh "${{ matrix.name }}" "${{ matrix.debarch }}"
           if [ "${{ matrix.tag }}" = "kylin" ]; then
             mv dist/tianyan-student_*_${{ matrix.debarch }}.deb \
                dist/tianyan-student-kylin_${VERSION#v}_${{ matrix.debarch }}.deb
@@ -107,6 +108,23 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.deb
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Bundle Linux teacher and student installers
+        if: matrix.deb == '1'
+        shell: bash
+        run: |
+          cd dist
+          zip -j "tianyan-${{ matrix.name }}-installers.zip" \
+            "tianyan-student_"*"_${{ matrix.debarch }}.deb" \
+            "tianyan-teacher_"*"_${{ matrix.debarch }}.deb"
+      - name: Upload bundled Linux installers
+        if: matrix.deb == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.name }}-installers
+          path: dist/*.zip
           if-no-files-found: error
           retention-days: 3
 
@@ -184,7 +202,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.apk" -o -name "*.hap" \) \
+          find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.deb" -o -name "*.zip" -o -name "*.apk" -o -name "*.hap" \) \
             -exec cp {} release/ \;
           test -n "$(find release -maxdepth 1 -type f -print -quit)"
           (cd release && sha256sum * > SHA256SUMS.txt)
