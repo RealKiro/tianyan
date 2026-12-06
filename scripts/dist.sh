@@ -28,12 +28,13 @@ build() { # build <pkg> <output>
   if [ "$GOOS" = "darwin" ] && [ "${GOARCH:-}" = "amd64" ] && [ "$(uname -m)" = "arm64" ]; then
     export CC="$(xcrun -f clang) -arch x86_64"
   fi
-  CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \
-    if [ "$GOOS" = "windows" ] && [ "$2" = "./cmd/teacher" ]; then
+  if [ "$GOOS" = "windows" ] && [ "$2" = "./cmd/teacher" ]; then
+    CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \
       go build -trimpath -ldflags "$LDFLAGS -H=windowsgui" -o "$1" "$2"
-    else
+  else
+    CGO_ENABLED="${CGO_ENABLED:-0}" GOOS="$GOOS" GOARCH="${GOARCH:-}" \
       go build -trimpath -ldflags "$LDFLAGS" -o "$1" "$2"
-    fi
+  fi
 }
 
 # The teacher binary is only meaningful on desktop platforms.
