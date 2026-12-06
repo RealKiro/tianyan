@@ -30,7 +30,7 @@ Var UninstallDialog
 Var UninstallPassword
 Var UninstallPasswordControl
 
-Section "学生端（默认）" SecStudent
+Section "Student Client (Default)" SecStudent
   SectionIn 1
   SetOutPath "$INSTDIR"
   File "${SRCBIN}\student.exe"
@@ -42,27 +42,27 @@ Section "学生端（默认）" SecStudent
   ExecWait '"$INSTDIR\student.exe" -set-password' $0
   System::Call 'Kernel32::SetEnvironmentVariableW(w "TIANYAN_ADMIN_PASSWORD", w "") i .r1'
   StrCmp $0 0 studentPasswordOK
-  MessageBox MB_ICONSTOP|MB_OK "学生端管理密码设置失败，安装已取消。"
+  MessageBox MB_ICONSTOP|MB_OK "Student password operation failed."
   Abort
 studentPasswordOK:
   ExecWait '"$INSTDIR\student.exe" -install -daemon' $0
   StrCmp $0 0 studentTaskOK
-  MessageBox MB_ICONSTOP|MB_OK "学生端自动启动注册失败，安装已取消。"
+  MessageBox MB_ICONSTOP|MB_OK "Please enter the student management password."
   Abort
 studentTaskOK:
   CreateDirectory "$SMPROGRAMS\${COMPANY}"
-  CreateShortcut "$SMPROGRAMS\${COMPANY}\卸载学生端.lnk" "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\${COMPANY}\学生端说明.lnk" "$INSTDIR\README.md"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\Uninstall Student.lnk" "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\Student README.lnk" "$INSTDIR\README.md"
 SectionEnd
 
-Section "教师端" SecTeacher
+Section "Teacher Client" SecTeacher
   SetOutPath "$INSTDIR"
   File "${SRCBIN}\teacher.exe"
   File "${SRCDOCS}\README.md"
   WriteRegStr HKLM "Software\${COMPANY}\Teacher" "InstallDir" "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\${COMPANY}"
-  CreateShortcut "$DESKTOP\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
-  CreateShortcut "$SMPROGRAMS\${COMPANY}\TianYan 教师端.lnk" "$INSTDIR\teacher.exe"
+  CreateShortcut "$DESKTOP\TianYan Teacher.lnk" "$INSTDIR\teacher.exe"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\TianYan Teacher.lnk" "$INSTDIR\teacher.exe"
 SectionEnd
 
 Section -Core
@@ -78,7 +78,7 @@ Section "Uninstall"
   ExecWait '"$INSTDIR\student.exe" -uninstall' $0
   System::Call 'Kernel32::SetEnvironmentVariableW(w "TIANYAN_ADMIN_PASSWORD", w "") i .r1'
   StrCmp $0 0 skipStudentAuth
-  MessageBox MB_ICONSTOP|MB_OK "学生端密码验证失败，未执行卸载。"
+  MessageBox MB_ICONSTOP|MB_OK "Student password verification failed."
   Abort
 skipStudentAuth:
   ExecWait 'schtasks /End /TN "${TASKNAME}"'
@@ -90,7 +90,7 @@ skipStudentAuth:
   Delete "$INSTDIR\teacher.exe"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\uninstall.exe"
-  Delete "$DESKTOP\TianYan 教师端.lnk"
+  Delete "$DESKTOP\TianYan Teacher.lnk"
   RMDir "$INSTDIR"
   RMDir /r "$SMPROGRAMS\${COMPANY}"
   DeleteRegKey HKLM "Software\${COMPANY}\Student"
@@ -112,11 +112,11 @@ Function StudentPasswordPage
   ${If} $InstallDialog == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "请为学生端设置管理密码（至少 4 个字符）。"
+  ${NSD_CreateLabel} 0 0 100% 24u "Set a student management password (4+ characters)."
   Pop $0
   ${NSD_CreatePassword} 0 32u 100% 14u ""
   Pop $InstallPasswordControl
-  ${NSD_CreateLabel} 0 58u 100% 20u "该密码用于打开学生端设置和卸载学生端。"
+  ${NSD_CreateLabel} 0 58u 100% 20u "This password opens student settings and uninstall."
   Pop $0
   ${NSD_CreatePassword} 0 82u 100% 14u ""
   Pop $InstallPasswordConfirmControl
@@ -133,11 +133,11 @@ Function StudentPasswordPageLeave
   ${NSD_GetText} $InstallPasswordConfirmControl $InstallPasswordConfirm
   StrLen $0 $InstallPassword
   ${If} $0 < 4
-    MessageBox MB_ICONSTOP|MB_OK "学生端管理密码至少需要 4 个字符。"
+  MessageBox MB_ICONSTOP|MB_OK "Please enter the student management password."
     Abort
   ${EndIf}
   ${If} $InstallPassword != $InstallPasswordConfirm
-    MessageBox MB_ICONSTOP|MB_OK "两次输入的密码不一致。"
+  MessageBox MB_ICONSTOP|MB_OK "Please enter the student management password."
     Abort
   ${EndIf}
 FunctionEnd
@@ -149,7 +149,7 @@ Function un.StudentPasswordPage
   ${If} $UninstallDialog == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "请输入学生端管理密码以完成卸载。"
+  ${NSD_CreateLabel} 0 58u 100% 20u "This password opens student settings and uninstall."
   Pop $0
   ${NSD_CreatePassword} 0 32u 100% 14u ""
   Pop $UninstallPasswordControl
@@ -164,7 +164,7 @@ Function un.StudentPasswordPageLeave
   ${NSD_GetText} $UninstallPasswordControl $UninstallPassword
   StrLen $0 $UninstallPassword
   ${If} $0 == 0
-    MessageBox MB_ICONSTOP|MB_OK "请输入学生端管理密码。"
+  MessageBox MB_ICONSTOP|MB_OK "Please enter the student management password."
     Abort
   ${EndIf}
   Return
