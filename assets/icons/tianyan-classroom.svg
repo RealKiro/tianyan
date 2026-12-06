@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="TianYan classroom">
+  <rect width="512" height="512" rx="96" fill="#1677e8"/>
+  <path d="M72 250c54-78 119-116 184-116s130 38 184 116c-54 78-119 116-184 116S126 328 72 250Z" fill="none" stroke="#fff" stroke-width="24" stroke-linejoin="round"/>
+  <circle cx="256" cy="250" r="54" fill="#fff"/>
+  <circle cx="256" cy="250" r="24" fill="#1677e8"/>
+  <rect x="163" y="181" width="186" height="102" rx="12" fill="#1677e8" stroke="#fff" stroke-width="16"/>
+  <path d="M256 283v34m-38 0h76M133 389h246M162 389v36m188-36v36" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="130" cy="365" r="18" fill="#fff"/><circle cx="382" cy="365" r="18" fill="#fff"/>
+</svg>
