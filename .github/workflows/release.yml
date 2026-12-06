@@ -134,7 +134,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version: '1.27.x' }
+        with:
+          go-version: '1.27.x'
       - name: Build Go/Gio Android teacher and student APKs
         working-directory: mobile/go
         shell: bash
@@ -144,7 +145,8 @@ jobs:
           gogio -target android -appid io.tianyan.teacher -o tianyan-teacher.apk -ldflags '-X main.defaultRole=teacher' .
       - name: Apply fixed test signature when configured
         working-directory: mobile/go
-        env: { ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }} }
+        env:
+          ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
         shell: bash
         run: |
           if [ -n "$ANDROID_TEST_KEYSTORE_B64" ]; then
@@ -170,7 +172,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version: '1.27.x' }
+        with:
+          go-version: '1.27.x'
       - name: Build unsigned iOS apps
         working-directory: mobile/go
         run: |
