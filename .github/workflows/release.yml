@@ -163,6 +163,28 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  build_ios:
+    name: Build Go/Gio iOS apps
+    if: ${{ vars.IOS_CI == 'true' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27.x' }
+      - name: Build unsigned iOS apps
+        working-directory: mobile/go
+        run: |
+          go install gioui.org/cmd/gogio@v0.9.0
+          gogio -target ios -appid io.tianyan.student -o tianyan-student.app -ldflags '-X main.defaultRole=student' .
+          gogio -target ios -appid io.tianyan.teacher -o tianyan-teacher.app -ldflags '-X main.defaultRole=teacher' .
+          zip -r tianyan-ios-apps.zip tianyan-student.app tianyan-teacher.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-ios
+          path: mobile/go/tianyan-ios-apps.zip
+          if-no-files-found: error
+          retention-days: 3
+
   # HarmonyOS builds require DevEco Studio command-line tools and signing
   # credentials. A missing/offline runner intentionally blocks the Release.
   build_harmony:
@@ -184,8 +206,8 @@ jobs:
           retention-days: 3
 
   release:
-    needs: [build, build_android, build_harmony]
-    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
+    needs: [build, build_android, build_harmony, build_ios]
+    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') && (needs.build_ios.result == 'success' || needs.build_ios.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
