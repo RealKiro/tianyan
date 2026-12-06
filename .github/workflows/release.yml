@@ -133,11 +133,9 @@ jobs:
           retention-days: 3
 
   # HarmonyOS builds require DevEco Studio command-line tools and signing
-  # credentials. Enable this job after registering a self-hosted runner with
-  # labels [self-hosted, harmony] and setting repository variable HARMONY_CI=true.
+  # credentials. A missing/offline runner intentionally blocks the Release.
   build_harmony:
     name: Build HarmonyOS HAP
-    if: ${{ vars.HARMONY_CI == 'true' }}
     runs-on: [self-hosted, harmony]
     steps:
       - uses: actions/checkout@v4
@@ -154,7 +152,7 @@ jobs:
 
   release:
     needs: [build, build_android, build_harmony]
-    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
+    if: ${{ needs.build.result == 'success' && needs.build_android.result == 'success' && needs.build_harmony.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
