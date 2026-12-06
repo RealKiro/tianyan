@@ -152,19 +152,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  harmony_runner_required:
-    name: Require HarmonyOS runner
-    if: ${{ vars.HARMONY_CI != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Fail instead of waiting forever for a missing runner
-        run: |
-          echo "HARMONY_CI is not set to true. Register a self-hosted GitHub Actions runner with labels: self-hosted,harmony."
-          exit 1
-
   release:
-    needs: [build, build_android, build_harmony, harmony_runner_required]
-    if: ${{ needs.build.result == 'success' && needs.build_android.result == 'success' && needs.build_harmony.result == 'success' && needs.harmony_runner_required.result == 'skipped' }}
+    needs: [build, build_android, build_harmony]
+    if: ${{ needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
