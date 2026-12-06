@@ -5,18 +5,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"image/color"
-	"io"
 	"net"
 	"os"
 	"sync"
 
 	"gioui.org/app"
-	"gioui.org/font/gofont"
-	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 )
@@ -66,7 +61,8 @@ func main() {
 	role := flag.String("role", defaultRole, "student or teacher")
 	flag.Parse()
 	go func() {
-		w := app.NewWindow(app.Title("TianYan " + *role))
+		w := new(app.Window)
+		w.Option(app.Title("TianYan " + *role))
 		if err := run(w, *role); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
@@ -76,7 +72,7 @@ func main() {
 }
 
 func run(w *app.Window, role string) error {
-	th := material.NewTheme(gofont.Collection())
+	th := material.NewTheme()
 	c := &client{role: role, status: "未连接"}
 	var ops op.Ops
 	ip, name := new(widget.Editor), new(widget.Editor)
@@ -88,12 +84,12 @@ func run(w *app.Window, role string) error {
 	message := new(widget.Clickable)
 	broadcast := new(widget.Clickable)
 	for {
-		e := <-w.Events()
+		e := w.Event()
 		switch e := e.(type) {
-		case system.DestroyEvent:
+		case app.DestroyEvent:
 			return e.Err
-		case system.FrameEvent:
-			gtx := layout.NewContext(&ops, e)
+		case app.FrameEvent:
+			gtx := app.NewContext(&ops, e)
 			layout.Flex{Axis: layout.Vertical, Spacing: layout.SpaceStart}.Layout(gtx,
 				layout.Rigid(material.H4(th, "TianYan "+role).Layout),
 				layout.Rigid(func(gtx C) D { return material.Editor(th, ip, "教师 IP").Layout(gtx) }),
@@ -123,7 +119,3 @@ func run(w *app.Window, role string) error {
 		}
 	}
 }
-
-var _ = io.EOF
-var _ = color.White
-var _ = unit.Dp
