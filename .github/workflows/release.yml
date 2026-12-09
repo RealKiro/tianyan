@@ -354,11 +354,14 @@ jobs:
     name: Build HarmonyOS HAP
     if: ${{ vars.HARMONY_CI == 'true' }}
     # 鸿蒙构建必须有装好 DevEco Studio / HarmonyOS SDK 的机器，公共 runner
-    # 不具备条件，故走自托管 runner。10 分钟超时避免没有 runner 时长时间占位，
-    # continue-on-error 保证鸿蒙缺席不影响桌面/Android/iOS 正常发布。
+    # 不具备条件，故走自托管 runner。
+    #
+    # 注意：job 的 timeout-minutes 从「分配到机器」开始计时，没有 runner 时作业
+    # 会一直 queued 而不会超时，进而把 needs 它的 release 一起卡住。所以默认
+    # 必须保持 HARMONY_CI 未设置（作业 skipped）；只有在 harmony 自托管 runner
+    # 已在线时才临时开启。
     runs-on: [self-hosted, harmony]
-    timeout-minutes: 10
-    continue-on-error: true
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Build HAP with DevEco
