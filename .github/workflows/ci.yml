@@ -92,10 +92,11 @@ jobs:
           done
 
       # 移动端是独立模块，用纯 Go 的 windows 目标验证 API 兼容（不依赖 Android NDK）。
+      # 注意不能用 linux 目标：gioui.org/internal/vk 需要 cgo，CGO=0 下会被
+      # build constraints 全部排除，报 "build constraints exclude all Go files"。
       - name: Verify mobile module
         working-directory: mobile/go
         shell: bash
         run: |
           set -euo pipefail
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build ./...
