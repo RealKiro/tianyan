@@ -25,15 +25,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      # internal/gui 用 Gio 画原生窗口，Linux 上 CGO 编译需要 X11/GL/输入法头文件，
-      # 缺 xkbcommon / wayland-client 会让 go vet 直接失败。
+      # internal/gui 用 Gio 画原生窗口，Linux 上 CGO 编译需要 X11/GL/Vulkan/输入法头文件，
+      # 缺 xkbcommon、wayland-client、vulkan 任一都会让 go vet 直接失败。
       - name: Install Linux GUI headers
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
-            libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+            libgl1-mesa-dev libvulkan-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...
