@@ -257,3 +257,12 @@ type FileInfo struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 }
+
+// Net toggles a student's internet access. Allow=false blocks every public
+// IPv4 destination while keeping private ranges, multicast and Keep reachable,
+// so the control channel and LAN discovery keep working on both wired and
+// wireless adapters.
+type Net struct {
+	Allow bool     `json:"allow"`
+	Keep  []string `json:"keep,omitempty"`
+}

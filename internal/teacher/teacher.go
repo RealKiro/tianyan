@@ -26,9 +26,10 @@ import (
 	"tianyan/internal/block"
 	"tianyan/internal/capture"
 	"tianyan/internal/discovery"
+	"tianyan/internal/netinfo"
 	"tianyan/internal/protocol"
 	"tianyan/internal/transfer"
-	"tianyan/web"
+	"tianyan/internal/version"
 )
 
 // DefaultConfig returns the teacher defaults.
@@ -143,17 +144,46 @@ func (s *Server) Run() error {
 	log.Printf("teacher: control listening on :%d", s.cfg.ControlPort)
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(web.FS)))
+	// No web console: this listener is an internal IPC channel for the native
+	// shell (and for tooling). Only the API and WebSocket endpoints exist.
 	mux.HandleFunc("/ws", s.serveWS)
 	mux.HandleFunc("/api/roster", s.handleRoster)
+	mux.HandleFunc("/api/info", s.handleInfo)
 	mux.HandleFunc("/api/default-sites", handleDefaultSites)
 	mux.HandleFunc("/api/export", s.handleExport)
 	mux.HandleFunc("/api/import", s.handleImport)
 	mux.HandleFunc("/api/sendfile", s.handleSendFile)
 	mux.HandleFunc("/api/wol", s.handleWOL)
 
-	log.Printf("teacher: console listening on http://%s", s.cfg.HTTPAddr)
+	log.Printf("teacher: local IPC listening on http://%s", s.cfg.HTTPAddr)
 	return http.ListenAndServe(s.cfg.HTTPAddr, mux)
+}
+
+// handleInfo describes this teacher service for the native shell: build
+// channel, classroom ports and every wired/wireless IPv4 link.
+func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
+	links := netinfo.Links()
+	type link struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+		IP   string `json:"ip"`
+		CIDR string `json:"cidr"`
+	}
+	out := make([]link, 0, len(links))
+	for _, l := range links {
+		out = append(out, link{Name: l.IfName, Kind: string(l.Kind), IP: l.IP.String(), CIDR: l.CIDR()})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"name":         s.cfg.Name,
+		"version":      version.Display(),
+		"channel":      version.Normalize(version.Channel),
+		"prerelease":   version.Prerelease(),
+		"control_port": s.cfg.ControlPort,
+		"data_dir":     s.cfg.DataDir,
+		"net":          netinfo.Summary(),
+		"links":        out,
+	})
 }
 
 // handleDefaultSites exposes the built-in website policy to the teacher
@@ -174,14 +204,26 @@ func handleDefaultSites(w http.ResponseWriter, r *http.Request) {
 func (s *Server) presenceLoop() {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
-	ip := localIP()
+	// Announce on every wired and wireless link: a classroom machine often has
+	// both, and students may be reachable on either one.
 	for range t.C {
-		if err := discovery.BroadcastPresence(protocol.TeacherPresence{
-			Name: s.cfg.Name,
-			IP:   ip,
-			Port: s.cfg.ControlPort,
-		}); err != nil {
-			log.Printf("teacher: presence: %v", err)
+		ips := make([]string, 0, 4)
+		for _, l := range netinfo.Links() {
+			ips = append(ips, l.IP.String())
+		}
+		if len(ips) == 0 {
+			if ip := localIP(); ip != "" {
+				ips = append(ips, ip)
+			}
+		}
+		for _, ip := range ips {
+			if err := discovery.BroadcastPresence(protocol.TeacherPresence{
+				Name: s.cfg.Name,
+				IP:   ip,
+				Port: s.cfg.ControlPort,
+			}); err != nil {
+				log.Printf("teacher: presence %s: %v", ip, err)
+			}
 		}
 	}
 }
@@ -473,6 +515,7 @@ type command struct {
 	Power       *protocol.Power       `json:"power,omitempty"`
 	BlockList   *protocol.BlockList   `json:"blocklist,omitempty"`
 	BlockExempt *protocol.BlockExempt `json:"block_exempt,omitempty"`
+	Net         *protocol.Net         `json:"net,omitempty"`
 	Chat        *struct {
 		Text string `json:"text"`
 	} `json:"chat,omitempty"`
@@ -526,6 +569,8 @@ func (s *Server) dispatchCommand(ids []string, raw json.RawMessage) {
 		msg = protocol.NewMessage("blocklist", *cmd.BlockList)
 	case cmd.BlockExempt != nil:
 		msg = protocol.NewMessage("block_exempt", *cmd.BlockExempt)
+	case cmd.Net != nil:
+		msg = protocol.NewMessage("net", *cmd.Net)
 	case cmd.LockScreen != nil:
 		msg = protocol.NewMessage("lockscreen", *cmd.LockScreen)
 	case cmd.Chat != nil:

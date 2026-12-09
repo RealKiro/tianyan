@@ -1,0 +1,99 @@
+# 天眼电子教室 __VERSION__ · __CHANNEL_LABEL__
+
+> 发布时间：__DATE__　|　构建通道：`__CHANNEL__`　|　提交：__COMMIT__
+
+__CHANNEL_NOTICE__
+
+---
+
+## 一、本次修复
+
+__FIXES__
+
+## 二、本次优化
+
+__IMPROVEMENTS__
+
+## 三、已知问题
+
+__KNOWN_ISSUES__
+
+## 四、我该下载哪个包？
+
+### Windows（教室主机 / 学生机）
+
+| 文件 | 适用场景 |
+|---|---|
+| `tianyan-setup.exe` | **推荐**。标准安装，创建开始菜单与桌面快捷方式，含教师端与学生端 |
+| `tianyan-portable-windows-amd64.zip` | 便携验证。解压即用，不写注册表，适合临时机器或快速试跑 |
+| `tianyan-teacher-*.exe` / `tianyan-student-*.exe` | 单端安装。只部署教师机或只部署学生机时使用 |
+
+- 系统要求：Windows 10 1809+ / Windows 11，64 位。
+- 教师端需要 `tianyan-shell.exe`（Qt 外壳）才能获得完整界面；安装包已自带，便携包若缺少该文件会自动回退到内置原生窗口。
+
+### macOS
+
+| 文件 | 适用场景 |
+|---|---|
+| `tianyan-macos-arm64.dmg` | Apple Silicon（M1/M2/M3/M4） |
+| `tianyan-macos-amd64.dmg` | Intel 机型 |
+
+- 首次打开：右键 → 打开，或执行 `xattr -cr /Applications/TianYan-Teacher.app`（未签名）。
+
+### Linux / 国产化平台
+
+| 文件 | 适用场景 |
+|---|---|
+| `tianyan-*-amd64.deb` | Debian / Ubuntu / 统信 UOS（x86_64） |
+| `tianyan-*-arm64.deb` | 麒麟 / UOS（飞腾、鲲鹏等 ARM64） |
+| `tianyan-*-loong64.deb` | 龙芯 3A5000/3A6000（LoongArch） |
+| `tianyan-*-mips64el.deb` | 早期兆芯 / 龙芯 MIPS 平台 |
+
+> 国产平台的教师端图形界面依赖 Qt 6 运行库；若目标机器缺少，请优先安装 `*-installers.zip` 中的教师端与 Qt 依赖包。
+
+### Android / iOS
+
+| 文件 | 适用场景 |
+|---|---|
+| `tianyan-android-installers.zip` | 手机/平板教师端与学生端（测试签名） |
+| `tianyan-ios-apps.zip` | iOS 未签名包，需自行签名后安装 |
+
+### 通道选择
+
+| 通道 | 含义 | 建议 |
+|---|---|---|
+| `Alpha 预览版` | 功能未完整，可能崩溃 | 仅开发与内部验证 |
+| `Beta 测试版` | 功能完整，等待实机验证 | **默认下载**，欢迎反馈问题 |
+| `正式版` | 通过实机验证 | 教学生产环境使用 |
+
+---
+
+## 五、安装与升级
+
+1. 教师机：安装后双击「天眼教师端」，出现原生窗口即成功；失败请看同目录 `teacher.log`。
+2. 学生机（Windows，管理员）：
+   ```
+   student.exe -set-password -pass 你的密码
+   student.exe -install -daemon -name 01号机 -teacher 教师IP -key 共享密钥
+   ```
+3. 升级：直接覆盖安装，名册与策略保留；跨大版本建议先导出名册（`/api/export`）。
+
+## 六、校验
+
+下载页附件含 `SHA256SUMS.txt`：
+
+```bash
+sha256sum -c SHA256SUMS.txt      # Linux / macOS
+certutil -hashfile <文件> SHA256  # Windows
+```
+
+## 七、本次提交
+
+```
+__COMMITS__
+```
+
+## 八、反馈
+
+请附上：操作系统与版本、教师端/学生端通道、`teacher.log` 或学生端日志、
+复现步骤。反馈越具体，修复越快。

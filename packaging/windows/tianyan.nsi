@@ -4,6 +4,8 @@
 !include "nsDialogs.nsh"
 !define COMPANY "TianYan"
 !define TASKNAME "TianYanStudent"
+!define MUI_ICON "${SRCDOCS}\..\tianyan.ico"
+!define MUI_UNICON "${SRCDOCS}\..\tianyan.ico"
 Name "TianYan"
 OutFile "${OUTFILE}"
 RequestExecutionLevel admin

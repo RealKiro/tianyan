@@ -6,6 +6,12 @@
 
 Name "${APPNAME}"
 OutFile "${OUTFILE}"
+; 安装程序/卸载程序使用同一图标（路径由 CI 传入 SRCDOCS=dist/.../docs）
+!define MUI_ICON "${SRCDOCS}\..\tianyan.ico"
+!define MUI_UNICON "${SRCDOCS}\..\tianyan.ico"
+; 经典界面图标（无 MUI2 时也生效）
+Icon "${SRCDOCS}\..\tianyan.ico"
+UninstallIcon "${SRCDOCS}\..\tianyan.ico"
 RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\TianYan"
 InstallDirRegKey HKLM "Software\${COMPANY}\Teacher" "InstallDir"
@@ -21,12 +27,13 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "${SRCBIN}\teacher.exe"
   File "${SRCDOCS}\README.md"
+  File "${SRCDOCS}\..\tianyan.ico"
 
   WriteRegStr HKLM "Software\${COMPANY}\Teacher" "InstallDir" "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${COMPANY}"
-  CreateShortcut "$DESKTOP\天眼教师端.lnk" "$INSTDIR\teacher.exe"
-  CreateShortcut "$SMPROGRAMS\${COMPANY}\天眼教师端.lnk" "$INSTDIR\teacher.exe"
+  CreateShortcut "$DESKTOP\天眼教师端.lnk" "$INSTDIR\teacher.exe" "" "$INSTDIR\tianyan.ico"
+  CreateShortcut "$SMPROGRAMS\${COMPANY}\天眼教师端.lnk" "$INSTDIR\teacher.exe" "" "$INSTDIR\tianyan.ico"
   CreateShortcut "$SMPROGRAMS\${COMPANY}\卸载教师端.lnk" "$INSTDIR\uninstall.exe"
 SectionEnd
 
@@ -35,6 +42,7 @@ Section "Uninstall"
   Sleep 400
   Delete "$INSTDIR\teacher.exe"
   Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\tianyan.ico"
   Delete "$INSTDIR\uninstall.exe"
   Delete "$DESKTOP\天眼教师端.lnk"
   RMDir /r "$SMPROGRAMS\${COMPANY}"

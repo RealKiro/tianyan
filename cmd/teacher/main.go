@@ -1,37 +1,41 @@
-// Command teacher runs the 天眼 (TianYan) teacher server and web console.
-// On Windows it also shows the always-on-top quick-action toolbar docked to
-// the top edge of the screen (极域 style).
+// Command teacher runs the 天眼 (TianYan) classroom service and its native
+// desktop shell.
+//
+// Architecture (see docs/HYBRID.md): this binary owns the classroom core —
+// discovery, roster, protocol, command dispatch, file transfer and the local
+// HTTP/WebSocket API. The user interface is a separate native process:
+//
+//  1. tianyan-shell (Qt 6) next to the binary — preferred, full native UI with
+//     hardware-friendly capture and audio in future releases;
+//  2. otherwise the built-in Gio window (pure Go, still native, no browser).
+//
+// Run with -headless to expose only the service; the shell then drives the UI.
+// Browsers are not supported: the HTTP listener is an internal IPC channel and
+// deliberately serves no web console.
 package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
-	"tianyan/internal/dock"
+	"tianyan/internal/gui"
 	"tianyan/internal/teacher"
-)
-
-// Docked-bar button ids.
-const (
-	btnConsole = 1
-	btnDemo    = 2
-	btnBlack   = 3
-	btnLock    = 4
-	btnMute    = 5
-	btnPower   = 7
-	btnReboot  = 8
+	"tianyan/internal/version"
 )
 
 func main() {
 	cfg := teacher.DefaultConfig()
-	noToolbar := flag.Bool("no-toolbar", false, "隐藏屏幕顶部的教师快捷工具栏")
+	headless := flag.Bool("headless", false, "只运行课堂服务，界面交给外部原生外壳")
+	shellPath := flag.String("shell", "", "指定原生外壳可执行文件（默认在程序目录查找 tianyan-shell）")
 	flag.StringVar(&cfg.Name, "name", cfg.Name, "教师机名称")
 	flag.IntVar(&cfg.ControlPort, "port", cfg.ControlPort, "学生控制 TCP 端口")
-	flag.StringVar(&cfg.HTTPAddr, "http", cfg.HTTPAddr, "控制台 HTTP 监听地址")
+	flag.StringVar(&cfg.HTTPAddr, "http", cfg.HTTPAddr, "本地服务监听地址（内部 IPC，非网页控制台）")
 	flag.StringVar(&cfg.DataDir, "data", cfg.DataDir, "数据/接收作业目录")
 	flag.StringVar(&cfg.AuthKey, "key", "", "共享认证密钥（留空则不认证）")
 	flag.IntVar(&cfg.DemoFPS, "demo-fps", cfg.DemoFPS, "屏幕广播帧率（教师屏幕广播；百兆局域网建议 5）")
@@ -39,89 +43,124 @@ func main() {
 	flag.IntVar(&cfg.DemoQuality, "demo-quality", cfg.DemoQuality, "屏幕广播 JPEG 质量 1..100")
 	flag.Parse()
 
+	// -H=windowsgui builds have no console, so a silent log.Fatal looked
+	// exactly like a crash on double-click. Always persist a log file.
+	if err := initLogFile(); err != nil {
+		log.Printf("teacher: log file: %v", err)
+	}
+	log.Printf("=== %s ===", version.Name())
+
 	s, err := teacher.New(cfg)
 	if err != nil {
-		log.Fatalf("teacher: %v", err)
+		exitError(fmt.Errorf("初始化失败: %w", err))
 	}
 
-	startTeacherBar(s, *noToolbar)
-	openTeacherConsole(cfg.HTTPAddr)
+	// The service owns the ports; the UI process talks to it over loopback.
+	srvErr := make(chan error, 1)
+	go func() { srvErr <- s.Run() }()
+	local := loopbackAddr(cfg.HTTPAddr)
+	log.Printf("天眼课堂服务已启动（本地 IPC http://%s · 学生控制 :%d）", local, cfg.ControlPort)
 
-	log.Printf("天眼教师端启动（控制台 http://localhost%s）", cfg.HTTPAddr)
-	log.Fatal(s.Run())
-}
-
-func openTeacherConsole(addr string) {
-	if strings.HasPrefix(addr, ":") {
-		addr = "http://localhost" + addr
-	}
-	if !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
-		addr = "http://" + addr
-	}
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", addr)
-	case "darwin":
-		cmd = exec.Command("open", addr)
-	default:
-		cmd = exec.Command("xdg-open", addr)
-	}
-	if err := cmd.Start(); err != nil {
-		log.Printf("teacher: open console: %v", err)
-	}
-}
-
-// startTeacherBar shows the quick-action toolbar docked to the top edge.
-func startTeacherBar(s *teacher.Server, disabled bool) {
-	if disabled || !dock.Supported() {
+	if *headless {
+		// The parent shell waits for this line before showing its window.
+		fmt.Printf("TIANYAN_READY http://%s\n", local)
+		exitError(<-srvErr)
 		return
 	}
-	bar, err := dock.NewBar(dock.Options{
-		Title:   "天眼教师端",
-		Teacher: true,
-		Buttons: []dock.Button{
-			{ID: btnConsole, Label: "控制台"},
-			{ID: btnDemo, Label: "广播"},
-			{ID: btnBlack, Label: "黑屏"},
-			{ID: btnLock, Label: "锁定"},
-			{ID: btnMute, Label: "静音"},
-			{ID: btnPower, Label: "关机"},
-			{ID: btnReboot, Label: "重启"},
-		},
-		OnClick: func(id int) {
-			switch id {
-			case btnConsole:
-				s.QuickCommand("console")
-			case btnDemo:
-				s.QuickCommand("broadcast")
-			case btnBlack:
-				s.QuickCommand("black")
-			case btnLock:
-				s.QuickCommand("lock")
-			case btnMute:
-				s.QuickCommand("mute")
-			case btnPower:
-				if dock.MessageBox("天眼 · 远程关机", "确认对所有在线学生执行【关机】？") {
-					s.QuickCommand("shutdown")
-				}
-			case btnReboot:
-				if dock.MessageBox("天眼 · 远程重启", "确认对所有在线学生执行【重启】？") {
-					s.QuickCommand("reboot")
-				}
-			}
-		},
-	})
-	if err != nil {
-		log.Printf("teacher: docked toolbar: %v", err)
-		return
-	}
-	bar.SetLabel(s.QuickStatus())
-	go func() {
-		t := time.NewTicker(2 * time.Second)
-		defer t.Stop()
-		for range t.C {
-			bar.SetLabel(s.QuickStatus())
+
+	// Preferred: the Qt shell, which renders the 极域-style console natively.
+	if path := findShell(*shellPath); path != "" {
+		log.Printf("启动原生外壳: %s", path)
+		if err := runShell(path, local); err != nil {
+			log.Printf("teacher: 外壳退出: %v（回退内置窗口）", err)
+		} else {
+			log.Printf("外壳已关闭，教师端退出")
+			return
 		}
-	}()
+	}
+
+	// Built-in Gio window: pure Go, still a real native window.
+	log.Printf("使用内置原生窗口")
+	if err := gui.Run(gui.Options{HTTPAddr: local, Version: version.Display()}); err != nil {
+		exitError(err)
+	}
+	exitError(<-srvErr)
+}
+
+// loopbackAddr turns ":8080" into "127.0.0.1:8080" for local UI clients.
+func loopbackAddr(addr string) string {
+	if len(addr) > 0 && addr[0] == ':' {
+		return "127.0.0.1" + addr
+	}
+	return addr
+}
+
+// findShell locates the native shell binary: an explicit -shell wins, then the
+// executable's own directory (portable layout), then a local dev build.
+func findShell(explicit string) string {
+	name := "tianyan-shell"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	candidates := make([]string, 0, 4)
+	if explicit != "" {
+		candidates = append(candidates, explicit)
+	}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, name),
+			filepath.Join(dir, "shell", name),
+			filepath.Join(dir, "..", "shell", name),
+		)
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			abs, err := filepath.Abs(c)
+			if err != nil {
+				return c
+			}
+			return abs
+		}
+	}
+	return ""
+}
+
+// runShell starts the UI process and waits for it to exit.
+func runShell(path, local string) error {
+	cmd := exec.Command(path, "-url", "http://"+local)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Wait()
+}
+
+// initLogFile redirects logs to <exe dir>/teacher.log so failures are
+// inspectable even in a windowsgui (no-console) build.
+func initLogFile() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(filepath.Dir(exe), "teacher.log")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return err
+	}
+	log.SetOutput(f)
+	log.SetFlags(log.LstdFlags)
+	return nil
+}
+
+// exitError logs an error with a visible delay (so the log is flushed) then
+// exits. In GUI builds there is no console; the log file is the diagnostics.
+func exitError(err error) {
+	if err == nil {
+		return
+	}
+	log.Printf("teacher: 致命错误: %v", err)
+	time.Sleep(200 * time.Millisecond)
+	os.Exit(1)
 }

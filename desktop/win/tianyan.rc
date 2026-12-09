@@ -1,0 +1,23 @@
+IDI_ICON1 ICON "../../assets/icons/tianyan.ico"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "CompanyName", "TianYan"
+      VALUE "FileDescription", "天眼电子教室 - 原生教师端外壳"
+      VALUE "FileVersion", "1.0.0.0"
+      VALUE "InternalName", "tianyan-shell"
+      VALUE "OriginalFilename", "tianyan-shell.exe"
+      VALUE "ProductName", "天眼电子教室"
+      VALUE "ProductVersion", "1.0.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x804, 1200
+  END
+END

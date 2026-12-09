@@ -25,6 +25,7 @@ import (
 	"tianyan/internal/control"
 	"tianyan/internal/discovery"
 	"tianyan/internal/display"
+	"tianyan/internal/netctl"
 	"tianyan/internal/protocol"
 	"tianyan/internal/transfer"
 	"tianyan/internal/vnc"
@@ -619,6 +620,26 @@ func (c *Client) handleMessage(msg protocol.Message) {
 		c.exempt = be.On
 		c.mu.Unlock()
 		c.sendStatus()
+		c.sendAck(msg.ID, nil)
+
+	case "net":
+		var n protocol.Net
+		_ = json.Unmarshal(msg.Data, &n)
+		keep := append([]string(nil), n.Keep...)
+		// Always keep the teacher connection alive, whatever the policy says.
+		c.mu.Lock()
+		conn := c.conn
+		c.mu.Unlock()
+		if conn != nil {
+			if host, _, err := net.SplitHostPort(conn.RemoteAddr().String()); err == nil {
+				keep = append(keep, host)
+			}
+		}
+		if err := netctl.SetOnline(n.Allow, keep); err != nil {
+			log.Printf("student: net control: %v", err)
+			c.sendAck(msg.ID, err)
+			return
+		}
 		c.sendAck(msg.ID, nil)
 
 	case "chat":

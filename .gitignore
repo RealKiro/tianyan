@@ -8,3 +8,6 @@
 
 # 本地数据
 *.tianyan.bak
+
+# 本地 CI 验证产物
+/nsis-ci-check/
