@@ -11,3 +11,9 @@
 
 # 本地 CI 验证产物
 /nsis-ci-check/
+
+# 本地构建产物
+/desktop/build/
+/shell-out/
+/mobile/go/*.apk
+/mobile/go/*.app

@@ -51,12 +51,16 @@ __KNOWN_ISSUES__
 
 > 国产平台的教师端图形界面依赖 Qt 6 运行库；若目标机器缺少，请优先安装 `*-installers.zip` 中的教师端与 Qt 依赖包。
 
-### Android / iOS
+### Android / iOS（教师端 + 学生端，统一不签名）
 
-| 文件 | 适用场景 |
+| 文件 | 内容 |
 |---|---|
-| `tianyan-android-installers.zip` | 手机/平板教师端与学生端（测试签名） |
-| `tianyan-ios-apps.zip` | iOS 未签名包，需自行签名后安装 |
+| `tianyan-android-unsigned.zip` | `tianyan-student.apk`（学生端）、`tianyan-teacher.apk`（教师端）、`README-unsigned.txt` |
+| `tianyan-ios-unsigned.zip` | `tianyan-student.app`、`tianyan-teacher.app`，未签名 |
+
+- 两个角色共用同一份代码，靠 `-role` 切换；教师端在手机上监听 `:5555`，学生端填教师机局域网 IP 即可连。
+- **本仓库统一发布不签名版本**：Android 未签名包在部分系统上会被拒绝安装，需自行用 `apksigner` 以自有密钥签名；iOS 需自签或用 Xcode 重签后才能真机安装。
+- 移动端与桌面端协议一致，可以「手机教师 + 桌面学生」或「桌面教师 + 手机学生」混合组课。
 
 ### 通道选择
 

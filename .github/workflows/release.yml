@@ -26,6 +26,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Qt 原生外壳：与内核分开构建，Windows 产物连 Qt 运行库一起部署好，
+  # 打包时直接塞进 dist/<name>/bin，避免用户机器缺 Qt6 DLL 起不来。
+  shell:
+    name: Qt shell (${{ matrix.name }})
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-amd64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtwebsockets'
+          cache: true
+      - name: Configure
+        run: cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build desktop/build --config Release --parallel
+      - name: Bundle Qt runtime (windeployqt)
+        shell: pwsh
+        run: |
+          $shell = "desktop/build/Release/tianyan-shell.exe"
+          if (-not (Test-Path $shell)) { throw "tianyan-shell.exe not produced" }
+          New-Item -ItemType Directory -Force -Path shell-out | Out-Null
+          Copy-Item $shell "shell-out\tianyan-shell.exe"
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations `
+            --no-system-d3d-compiler --no-opengl-sw --dir shell-out $shell
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt failed: $LASTEXITCODE" }
+      - name: Upload shell bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-${{ matrix.name }}
+          path: shell-out/
+          if-no-files-found: error
+          retention-days: 3
+
   build:
     strategy:
       fail-fast: false
@@ -62,6 +102,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev
 
+      # 外壳构建失败不应阻断内核发版：缺失时 dist.sh 会自动跳过外壳，
+      # 教师端回退到内置 Gio 窗口。
+      - name: Fetch Qt shell (best effort)
+        if: matrix.name == 'windows-amd64'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: shell-${{ matrix.name }}
+          path: desktop/build/Release
+
       - name: Build & assemble (bash)
         shell: bash
         env:
@@ -71,6 +121,24 @@ jobs:
         run: |
           chmod +x scripts/*.sh
           scripts/dist.sh "${{ matrix.name }}" "${{ matrix.goos }}" "${{ matrix.debarch || '' }}"
+
+      - name: Stage Qt runtime into bundle
+        if: matrix.name == 'windows-amd64'
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          src="desktop/build/Release"
+          dst="dist/${{ matrix.name }}/bin"
+          if [ ! -f "$src/tianyan-shell.exe" ] || [ ! -d "$dst" ]; then
+            echo "no Qt shell staged; bundle ships kernel-only GUI"
+            exit 0
+          fi
+          cp -f "$src"/*.dll "$dst"/ 2>/dev/null || true
+          for d in platforms styles imageformats iconengines tls networkinformation generic; do
+            if [ -d "$src/$d" ]; then cp -r "$src/$d" "$dst/"; fi
+          done
+          echo "Qt runtime staged:"; ls "$dst" | head -20
 
       - name: Windows exe installers (NSIS)
         if: runner.os == 'Windows'
@@ -155,48 +223,52 @@ jobs:
           retention-days: 3
 
   build_android:
-    name: Build Android APK
+    name: Build Android APKs (unsigned)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
+      # 教师端 / 学生端由同一个二进制通过 -role 切换，统一发布不签名版本。
       - name: Build Go/Gio Android teacher and student APKs
         working-directory: mobile/go
         shell: bash
         run: |
-          go install gioui.org/cmd/gogio@v0.9.0
+          set -euo pipefail
+          go install gioui.org/cmd/gogio@v0.10.3
           gogio -target android -appid io.tianyan.student -o tianyan-student.apk -ldflags '-X main.defaultRole=student' .
           gogio -target android -appid io.tianyan.teacher -o tianyan-teacher.apk -ldflags '-X main.defaultRole=teacher' .
-      - name: Apply fixed test signature when configured
+          ls -lh *.apk
+          cat > README-unsigned.txt <<'EOF'
+          天眼电子教室 · Android 未签名版
+          ================================
+          tianyan-student.apk  学生端（连接教师端 :5555）
+          tianyan-teacher.apk  教师端（监听 :5555，可接管名册/锁屏/消息/演示）
+
+          本包按统一策略不签名。安装方式：
+            1) 设备已开启「允许安装未知来源应用」，用文件管理器直接安装；
+            2) 若系统拒绝安装未签名包，请先用 apksigner 以自有密钥签名：
+                 zipalign -f 4 tianyan-student.apk aligned.apk
+                 apksigner sign --ks 你的.jks --out tianyan-student.apk aligned.apk
+          前提：手机与教师机处于同一局域网，教师 IP 填桌面教师端所在机器的地址。
+          EOF
+          sed -i 's/^           //' README-unsigned.txt
+      - name: Bundle Android packages
         working-directory: mobile/go
-        env:
-          ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
         shell: bash
         run: |
-          if [ -n "$ANDROID_TEST_KEYSTORE_B64" ]; then
-            echo "$ANDROID_TEST_KEYSTORE_B64" | base64 --decode > ci-release.keystore
-            for apk in tianyan-student.apk tianyan-teacher.apk; do
-              zipalign -f 4 "$apk" "aligned-$apk"
-              apksigner sign --ks ci-release.keystore --ks-pass pass:android --ks-key-alias tianyan-test --key-pass pass:android --out "$apk" "aligned-$apk"
-            done
-          else
-            echo "No fixed test keystore configured; keeping unsigned APKs"
-          fi
-      - name: Bundle Android teacher and student packages
-        working-directory: mobile/go
-        shell: bash
-        run: zip tianyan-android-installers.zip tianyan-student.apk tianyan-teacher.apk
+          zip tianyan-android-unsigned.zip \
+            tianyan-student.apk tianyan-teacher.apk README-unsigned.txt
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-android
-          path: mobile/go/tianyan-android-installers.zip
+          path: mobile/go/tianyan-android-unsigned.zip
           if-no-files-found: error
           retention-days: 3
 
   build_ios:
-    name: Build Go/Gio iOS apps
+    name: Build iOS apps (unsigned)
     if: ${{ vars.IOS_CI == 'true' }}
     runs-on: macos-latest
     steps:
@@ -207,14 +279,14 @@ jobs:
       - name: Build unsigned iOS apps
         working-directory: mobile/go
         run: |
-          go install gioui.org/cmd/gogio@v0.9.0
+          go install gioui.org/cmd/gogio@v0.10.3
           gogio -target ios -appid io.tianyan.student -o tianyan-student.app -ldflags '-X main.defaultRole=student' .
           gogio -target ios -appid io.tianyan.teacher -o tianyan-teacher.app -ldflags '-X main.defaultRole=teacher' .
-          zip -r tianyan-ios-apps.zip tianyan-student.app tianyan-teacher.app
+          zip -r tianyan-ios-unsigned.zip tianyan-student.app tianyan-teacher.app
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-ios
-          path: mobile/go/tianyan-ios-apps.zip
+          path: mobile/go/tianyan-ios-unsigned.zip
           if-no-files-found: error
           retention-days: 3
 
@@ -338,6 +410,7 @@ jobs:
               "- 共享白板目前只在教师端本地绘制，学生端同步未开放。",
               "- 龙芯 / MIPS 平台的教师端暂不支持屏幕采集，仅可管理名册与下发命令。",
               "- macOS 安装包未签名，首次需右键打开。",
+              "- Android / iOS 统一发布未签名包，安装前需自行签名或放开未知来源。",
           ])
 
           commits = "\n".join("- " + s for s in subjects[:30]) or "- （无提交记录）"

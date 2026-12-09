@@ -61,6 +61,17 @@ Section "Teacher Client" SecTeacher
   SetOutPath "$INSTDIR"
   File "${SRCBIN}\teacher.exe"
   File "${SRCDOCS}\README.md"
+
+  ; Qt 原生外壳 + 运行库：CI 里由 windeployqt 生成，本地没构建时自动跳过。
+  File /nonfatal "${SRCBIN}\tianyan-shell.exe"
+  File /nonfatal "${SRCBIN}\*.dll"
+  File /nonfatal /r "${SRCBIN}\platforms"
+  File /nonfatal /r "${SRCBIN}\styles"
+  File /nonfatal /r "${SRCBIN}\imageformats"
+  File /nonfatal /r "${SRCBIN}\iconengines"
+  File /nonfatal /r "${SRCBIN}\tls"
+  File /nonfatal /r "${SRCBIN}\generic"
+
   WriteRegStr HKLM "Software\${COMPANY}\Teacher" "InstallDir" "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\${COMPANY}"
   CreateShortcut "$DESKTOP\TianYan Teacher.lnk" "$INSTDIR\teacher.exe"
@@ -93,7 +104,7 @@ skipStudentAuth:
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\uninstall.exe"
   Delete "$DESKTOP\TianYan Teacher.lnk"
-  RMDir "$INSTDIR"
+  RMDir /r "$INSTDIR"
   RMDir /r "$SMPROGRAMS\${COMPANY}"
   DeleteRegKey HKLM "Software\${COMPANY}\Student"
   DeleteRegKey HKLM "Software\${COMPANY}\Teacher"

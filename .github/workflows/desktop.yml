@@ -1,7 +1,7 @@
 name: Desktop Shell
 
 # 构建 Qt 6 原生外壳（与 Go 内核分离的 UI 进程）。
-# Release 流程会把产物下载下来与 teacher.exe 一起打包。
+# Release 流程内联同一套步骤，把产物和 Qt 运行库打进安装包。
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux Qt runtime headers
+      - name: Install Linux build deps
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
@@ -34,9 +34,12 @@ jobs:
             libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
             libfontconfig1-dev libfreetype6-dev
 
+      # qtwebsockets 是附加模块，必须显式安装；默认只装 qtbase，
+      # 否则 CMake 报 Could NOT find Qt6WebSockets (missing: Qt6WebSockets_DIR)
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
+          modules: 'qtwebsockets'
           cache: true
 
       - name: Configure
@@ -45,13 +48,25 @@ jobs:
       - name: Build
         run: cmake --build desktop/build --config Release --parallel
 
+      - name: Collect binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shell-out
+          for cand in \
+            desktop/build/Release/tianyan-shell.exe \
+            desktop/build/tianyan-shell.exe \
+            desktop/build/tianyan-shell; do
+            if [ -f "$cand" ]; then cp "$cand" shell-out/; echo "collected $cand"; exit 0; fi
+          done
+          echo "tianyan-shell binary not found after build" >&2
+          find desktop/build -maxdepth 3 -name 'tianyan-shell*' -print >&2 || true
+          exit 1
+
       - name: Upload shell
         uses: actions/upload-artifact@v4
         with:
           name: shell-${{ matrix.name }}
-          path: |
-            desktop/build/tianyan-shell
-            desktop/build/tianyan-shell.exe
-            desktop/build/Release/tianyan-shell.exe
+          path: shell-out/
           if-no-files-found: error
           retention-days: 7
