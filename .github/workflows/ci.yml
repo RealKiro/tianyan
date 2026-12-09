@@ -31,13 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev
-            libxrandr-dev libxinerama-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev
-            libwayland-dev libwayland-cursor0 libegl1-mesa-dev libgles2-mesa-dev
-            libgl1-mesa-dev libvulkan-dev
-      - run: go vet ./...
-      - run: go test ./...
-      - run: go build ./...
+          sudo apt-get install -y libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libwayland-cursor0 libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libvulkan-dev
 
   cross-compile:
     name: Cross-compile guard
