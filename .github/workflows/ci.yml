@@ -20,13 +20,18 @@ jobs:
     # steps 为空）并在 15 分钟后被系统取消。这属于 GitHub 侧的资源问题，
     # 不应判定为代码失败，因此 macos 行设为 experimental，不阻塞整体结果。
     continue-on-error: ${{ matrix.experimental }}
+    # Windows runner 自带 mingw，CGO 默认开启，Gio 会走 cgo 路径，
+    # 实测 go test 会在编译阶段挂死（>40min 不返回）。Gio 的 Windows 后端
+    # 本身是纯 Go 实现，且发布构建也是 CGO=0，因此 Windows 统一关掉 cgo。
+    env:
+      CGO_ENABLED: ${{ matrix.cgo }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, experimental: false }
-          - { os: ubuntu-latest, experimental: false }
-          - { os: macos-latest, experimental: true }
+          - { os: windows-latest, experimental: false, cgo: 0 }
+          - { os: ubuntu-latest, experimental: false, cgo: 1 }
+          - { os: macos-latest, experimental: true, cgo: 1 }
     steps:
       - uses: actions/checkout@v4
 
