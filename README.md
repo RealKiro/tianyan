@@ -177,7 +177,13 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 
 **iOS / iPadOS 提供未签名 .app**（`tianyan-ios-unsigned.zip`，教师端 + 学生端）：真机安装需自签；系统沙箱仍限制屏幕采集与键鼠注入，移动端以名册/广播/消息类能力为主。
 
-CI 说明：GitHub 工作流位于 `.github/workflows/`——`ci.yml` 在三平台原生 runner 上跑 gofmt / vet / test / build，并守卫 loong64 / mips64le 等交叉编译目标；`desktop.yml` 单独编译三平台 Qt 6 外壳；`release.yml` 在 `v*` 标签时构建全平台安装包并发布。Gitee Go 工作流位于 `.workflow/`，需在 Gitee 仓库启用 Gitee Go 并导入 `ci.yml`、`release.yml`；CI 安装 Go 1.27.4 后运行测试和交叉编译，标签发布提供 Linux amd64/arm64 便携包。Gitee 云端任务基于 Linux runner，不负责 Windows NSIS 安装器和 macOS DMG。
+CI 说明：GitHub 工作流位于 `.github/workflows/`——`ci.yml` 在 Windows / Linux 上跑 gofmt / vet / build 与单元测试（只跑确有测试文件的包），并有 loong64 / mips64le 等五目标交叉编译守卫与移动端模块校验；`desktop.yml` 单独编译 Qt 6 外壳；`release.yml` 在 `v*` 标签时构建全平台安装包并发布。
+
+> **macOS 作业默认不参与**：GitHub 公共 macOS runner 供给不足时作业会分配不到机器（`runner_name` 为空、无任何步骤日志），15 分钟后被系统取消，且 `cancelled` 不受 `continue-on-error` 保护。需要 macOS 验证时，在仓库 Settings → Secrets and variables → Actions → Variables 添加 `MACOS_CI=true` 再手动触发工作流。
+>
+> **Windows 不跑 `go test`**：同一批测试包在 Linux/macOS 上 2 秒完成，在 Windows runner 上却会挂住 20 分钟以上不返回（`go vet` 44 秒、`go build` 3 秒均正常，说明编译无问题，是测试进程在该环境起不来）。Windows 侧改由 `go vet` + `go build` + 交叉编译守卫的 `GOOS=windows` 全目标构建覆盖。
+
+Gitee Go 工作流位于 `.workflow/`，需在 Gitee 仓库启用 Gitee Go 并导入 `ci.yml`、`release.yml`；CI 安装 Go 1.27.4 后运行测试和交叉编译，标签发布提供 Linux amd64/arm64 便携包。Gitee 云端任务基于 Linux runner，不负责 Windows NSIS 安装器和 macOS DMG。
 
 ## 权限说明
 

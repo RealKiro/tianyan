@@ -16,15 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: windows-amd64, experimental: false }
-          - { os: macos-latest, name: macos-arm64, experimental: true }
-          - { os: ubuntu-latest, name: linux-amd64, experimental: false }
+          - { os: windows-latest, name: windows-amd64, optional: false }
+          - { os: macos-latest, name: macos-arm64, optional: true }
+          - { os: ubuntu-latest, name: linux-amd64, optional: false }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # macOS 公共 runner 供给不足时，作业分配不到机器（runner_name 为空、
-    # steps 为空），15 分钟后被系统取消且不产生日志。属于 GitHub 侧资源问题，
-    # 不判定为编译失败，避免拖垮整轮外壳构建。
-    continue-on-error: ${{ matrix.experimental }}
+    # 同 ci.yml：macOS runner 供给不足时作业会被系统取消，cancelled 不受
+    # continue-on-error 保护，故默认不参与，需要时设 MACOS_CI=true 开启。
+    if: ${{ !matrix.optional || vars.MACOS_CI == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
