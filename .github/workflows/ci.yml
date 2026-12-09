@@ -84,14 +84,26 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # -timeout 让 Go 自己在超时时 panic 并打印 goroutine 栈，
-      # 否则作业会一直挂到 GitHub 的 job 超时且拿不到任何现场信息。
-      - name: go test
-        timeout-minutes: 15
-        run: go test -count=1 -timeout 300s ./...
-
       - name: go build
         run: go build ./...
+
+      # 只跑真的有测试文件的包。无测试文件的重量级包（cmd/teacher、internal/gui、
+      # display、dock、tray 等）go test 仍会链接并启动一个测试进程，在 Windows
+      # runner 上没有交互桌面时会挂住十几分钟不返回，而它们本来没有任何断言可跑。
+      - name: go test
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)
+          if [ -z "$pkgs" ]; then
+            echo "没有可运行的测试包"
+            exit 0
+          fi
+          echo "测试包："
+          echo "$pkgs"
+          # -timeout 让 Go 在超时时 panic 并打印 goroutine 栈，便于定位挂起。
+          go test -count=1 -timeout 300s $pkgs
 
   cross-compile:
     name: Cross-compile guard
