@@ -16,10 +16,17 @@ jobs:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # macOS 公共 runner 供给不足时，作业会分配不到机器（runner_name 为空、
+    # steps 为空）并在 15 分钟后被系统取消。这属于 GitHub 侧的资源问题，
+    # 不应判定为代码失败，因此 macos 行设为 experimental，不阻塞整体结果。
+    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        include:
+          - { os: windows-latest, experimental: false }
+          - { os: ubuntu-latest, experimental: false }
+          - { os: macos-latest, experimental: true }
     steps:
       - uses: actions/checkout@v4
 
@@ -57,8 +64,10 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # -timeout 让 Go 自己在超时时 panic 并打印 goroutine 栈，
+      # 否则作业会一直挂到 GitHub 的 job 超时且拿不到任何现场信息。
       - name: go test
-        run: go test ./...
+        run: go test -count=1 -timeout 300s ./...
 
       - name: go build
         run: go build ./...
