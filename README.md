@@ -32,7 +32,7 @@
 | 自动发现 | 多播（224.0.0.167）自动发现学生机，上报 IP / MAC / 主机名 / 登录用户名 / 系统 / 分辨率 |
 | 实时监控 | 学生机缩略图网格（默认 1 fps、360px）+ 双击全屏投屏（默认 5 fps）+ 搜索/分组筛选/排序/隐藏离线 |
 | 屏幕广播 | 借鉴 Veyon Demo：教师机屏幕或**选中学生的屏幕**一键广播给全体学生；全屏置顶并拦截键盘，窗口模式置顶且不可由学生关闭；两种模式均拦截 Windows/Alt 键、Ctrl+Esc 和 Ctrl+Shift+Esc；广播期间暂停缩略图并隐藏学生工具栏；Windows 隐藏开始菜单和 Ctrl+Alt+Delete 中的关机/重启入口，Linux 使用 systemd inhibitor 阻止普通关机/重启请求；中途加入的学生自动跟上 |
-| 广播审批 | 学生可通过学生端顶部小工具栏或网页工具栏**请求广播自己的屏幕**，必须教师在控制台"广播审批"区点击【全屏广播/窗口广播】批准后才会开始，可随时拒绝或结束 |
+| 广播审批 | 学生可通过学生端顶部小工具栏**请求广播自己的屏幕**，必须教师在控制台"广播审批"区点击【全屏广播/窗口广播】批准后才会开始，可随时拒绝或结束 |
 | 灵动岛工具栏 | 教师端/学生端桌面正上方悬浮灵动岛式工具栏（圆角胶囊贴边）：默认收纳为小胶囊，鼠标悬停自动展开完整工具栏，移开后自动收回；随客户端启动自动显示。教师岛=控制台/广播/锁屏/静音/关机/重启（关机重启有确认框），其中广播按钮三态切换：未广播→全屏广播→窗口广播→保持（停止需回控制台广播弹窗），岛状态文字实时显示当前广播模式；学生岛=举手/消息（原生输入框）/作业（原生文件选择）/广播请求+状态轮播 |
 | 托盘图标 | 学生端系统托盘常驻图标（冰点还原式）：普通点击/右键/双击全部无效防破解，**按住 Shift 双击 + 输入管理密码**才进入原生客户端状态窗口；与教师端断开时图标变灰 |
 | 远程操控 | 全屏视图内键鼠转发（移动/点击/滚轮/键盘），可一键开启/关闭控制 |
@@ -56,31 +56,42 @@
 ## 目录结构
 
 ```
-cmd/teacher          教师端入口
+cmd/teacher          教师端入口（-headless 只跑服务，界面交给外壳）
 cmd/student          学生端入口
+desktop              Qt 6 原生外壳（教师端窗口，CMake 工程）
 internal/protocol    帧封装 + 消息协议
 internal/discovery   UDP 多播自动发现
 internal/capture     屏幕采集（JPEG）
+internal/gui         内置 Gio 原生窗口（外壳缺失时的兜底界面）
 internal/display     学生端广播显示窗口（全屏/窗口，Win32 原生实现）
 internal/dock        灵动岛悬浮工具栏（悬停展开/自动收回，Win32 原生实现）
 internal/tray        学生端托盘常驻图标（Shift+双击+密码进入，Win32 原生实现）
-scripts              CI 打包脚本（dist.sh 组装目录 / make-deb.sh deb 构建）
+internal/netinfo     有线/无线链路枚举与摘要（过滤虚拟网卡）
+internal/netctl      网络权限管控（netsh / iptables / pf）
+internal/version     版本号与发布通道（alpha/beta/stable）
 internal/control     系统控制（键鼠/音量/黑屏/开关机/打开；按平台分文件）
 internal/block       黑白名单 + 网站 hosts 屏蔽 + U盘游戏侦测
 internal/transfer    分块文件传输
 internal/student     学生端客户端
-internal/teacher     教师端服务端 + Hub + Web 控制台
-web                  教师端 Web 控制台（内嵌）
+internal/teacher     教师端服务端 + Hub + 本地 IPC
+mobile/go            移动端（Gio，教师端/学生端同源，gogio 构建）
+scripts              CI 打包脚本（dist.sh 组装目录 / make-deb.sh deb 构建）
 ```
 
 ## 构建与运行
 
 ```bash
-# 教师端（默认弹出原生 GUI 窗口，同时监听控制台 http://localhost:8080，学生控制端口 5555）
+# 教师端（默认拉起原生 Qt 外壳；找不到外壳时回退内置 Gio 原生窗口）
 go run ./cmd/teacher -http :8080 -port 5555
 
-# 仅启动服务 + 浏览器控制台（平板/远程访问；不弹原生窗口）
-go run ./cmd/teacher -web
+# 只跑课堂内核，界面交给外部原生外壳（无头部署 / 远程接管）
+go run ./cmd/teacher -headless -http :8080 -port 5555
+
+# 指定外壳可执行文件
+go run ./cmd/teacher -shell ./tianyan-shell
+
+# 构建 Qt 外壳（Windows 一键脚本会自动装 Qt6 + CMake + Ninja）
+# powershell -ExecutionPolicy Bypass -File scripts/build-shell.ps1
 
 # Windows 便携版：scripts/dist.sh 生成 dist/windows-amd64/，
 # 双击「启动教师端.bat」即可；免安装、免浏览器、无需注册表。
@@ -96,8 +107,8 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 # go run ./cmd/student -key 你的密钥
 
 # 学生端小工具栏
-# Windows 学生端启动后会自动显示原生悬浮工具栏，无需打开浏览器或访问 5600 端口。
-# 学生端只主动连接教师端控制端口（默认 TCP 5555）；5600 当前未提供本地 HTTP 服务。
+# Windows 学生端启动后会自动显示原生悬浮工具栏，无需任何浏览器参与。
+# 学生端只主动连接教师端控制端口（默认 TCP 5555）；5600 未提供本地 HTTP 服务。
 ```
 
 常用教师端参数：`-demo-fps 5`、`-demo-width 1280`、`-demo-quality 55`（屏幕广播的默认低带宽参数，可按课堂设备调高；学生屏幕转播默认 5 fps、质量 55）、`-no-toolbar`（隐藏顶部快捷工具栏）。
@@ -129,16 +140,16 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 | Linux amd64/arm64（含 UOS 统信、麒麟） | **deb**（含 `/etc/xdg/autostart` 登录自启 + systemd 单元）+ tar.gz | 静态编译免 glibc 依赖；以普通用户运行时执行该账户的应用黑白名单（root 启动时为安全起见跳过应用处理）；hosts + Chromium/Chrome/Edge 浏览器策略支持网站黑白名单（需 root）；X11 下屏幕尺寸/键鼠注入依赖 xdotool，音量依赖 pactl，会话锁屏依赖 loginctl 与桌面锁屏器；广播窗口和系统级输入锁定待完善 |
 | 国产信创 Linux：x86_64、ARM64、LoongArch64、MIPS64LE | tar.gz；UOS/麒麟提供 deb | 覆盖常见飞腾/鲲鹏/海光/兆芯/龙芯 Linux 环境的 Go 架构构建；普通用户运行时应用黑白名单基于该用户进程；LoongArch/MIPS 不提供屏幕采集；openEuler 等 RPM 系发行版可用 tar.gz，尚无 RPM 安装包 |
 | macOS amd64 (Intel) / arm64 (Apple Silicon) | **dmg**（拖拽安装，含教师端 + 学生端 .app，ad-hoc 签名） | 普通用户运行时应用黑白名单按该账户进程执行；root 启动时跳过应用处理；网站黑名单使用 hosts（需管理员权限），浏览器白名单策略待适配；音量/开关机/打开应用可用；屏幕采集原生编译，输入注入/锁屏/广播窗口待完善 |
-| Android 平板 | 浏览器访问教师端控制台 | 已适配触控监控/远程点击；尚无可部署的原生学生端 |
-| HarmonyOS 平板 | 浏览器访问教师端控制台 | 暂无原生 HAP 客户端；HarmonyOS NEXT 不能直接安装通用 Android APK |
+| Android 平板/手机 | **tianyan-android-unsigned.zip**（`student.apk` + `teacher.apk`，统一不签名） | 原生 Gio 界面，教师端与学生端同源；教师端可接管名册/举手/锁屏/消息/演示，学生端可连接/举手/发消息/请求广播 |
+| HarmonyOS 平板 | — | 暂无原生 HAP 客户端；HarmonyOS NEXT 不能直接安装通用 Android APK |
 
 > 首次运行 macOS 包：右键 → 打开（绕过 Gatekeeper），或安装后执行 `xattr -cr /Applications/TianYan-*.app`。
 
-平板上课：先在教师电脑运行 `teacher`，在同一局域网的 Android/HarmonyOS 平板浏览器打开 `http://教师电脑IP:8080`。教师电脑防火墙需允许 TCP 8080；学生控制端仍由教师电脑通过 TCP 5555 连接。全屏远程操作支持触控点击/拖动，键盘输入需连接实体键盘。平板浏览器是教师控制台，不代表已提供原生学生端 APK/HAP。
+移动端上课：手机/平板安装 APK 后，学生端填写教师机局域网 IP（默认 `5555`）即可接入；教师端则在本机监听 `5555`，桌面学生端也能连它，可以「手机教师 + 桌面学生」混合组课。两个角色由同一份代码通过 `-role` 切换，**统一发布不签名版本**：Android 未签名包在部分系统会被拒绝安装，需自行 `apksigner` 签名；iOS 需自签或用 Xcode 重签后真机安装。
 
 鸿蒙原生应用需使用 ArkTS/ArkUI 构建 HAP；当前项目没有该原生前端。HarmonyOS NEXT 已不再提供通用 Android APK 兼容层，不能把 Android APK 当作鸿蒙适配方案。[华为 HarmonyOS 开发文档](https://developer.huawei.com/consumer/en/harmonyos/develop/)
 
-**iOS / iPadOS 暂不提供安装包**：iPad 需要 App Store 签名分发，且系统沙箱限制屏幕采集与键鼠注入。
+**iOS / iPadOS 提供未签名 .app**（`tianyan-ios-unsigned.zip`，教师端 + 学生端）：真机安装需自签；系统沙箱仍限制屏幕采集与键鼠注入，移动端以名册/广播/消息类能力为主。
 
 CI 说明：GitHub 工作流位于 `.github/workflows/`，在 Windows/Linux/macOS 原生 runner 上执行 vet、测试与构建，并守卫 loong64/mips64le 等交叉编译目标；推送 `v*` 标签会构建并发布已提供的桌面平台安装包。Gitee Go 工作流位于 `.workflow/`，需在 Gitee 仓库启用 Gitee Go 并导入 `ci.yml`、`release.yml`；CI 安装 Go 1.27.4 后运行测试和交叉编译，标签发布提供 Linux amd64/arm64 便携包。Gitee 云端任务基于 Linux runner，不负责 Windows NSIS 安装器和 macOS DMG。
 
@@ -152,7 +163,7 @@ CI 说明：GitHub 工作流位于 `.github/workflows/`，在 Windows/Linux/macO
 
 1. ✅ 实时监控 + 远程操控（MVP）
 2. ✅ 学生上线自动添加（自动获取 IP/MAC）
-3. ⬜ 极域界面复刻（当前为极域风格的 Web 控制台，待细化）；⬜ 极域专有数据格式导入（当前兼容通用 CSV/JSON）
+3. ✅ 极域式原生界面（Qt 6 外壳：顶部图标区 + 左侧八项 + 学生网格 + 控制中心）；⬜ 极域专有数据格式导入（当前兼容通用 CSV/JSON）
 4. ✅ 应用/网页黑白名单 + 默认屏蔽游戏与视频网站 + U盘游戏侦测
 5. ✅ 学生小工具栏（举手/发消息/交作业）；✅ 教师屏幕广播（全屏/窗口，借鉴 Veyon Demo）
 6. ✅ 黑屏/静默 + 自定义文字

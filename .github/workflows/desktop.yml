@@ -23,6 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 兜底：CMakeLists 里已从 Qt 链接接口剔除 AGL，若仍被间接引入，
+      # 这里补一个空框架，避免 `ld: framework 'AGL' not found`。
+      - name: Stub AGL framework
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /Library/Frameworks/AGL.framework
+          printf 'void tianyan_agl_stub(void) {}\n' > "$RUNNER_TEMP/agl.c"
+          sudo clang -dynamiclib -o /Library/Frameworks/AGL.framework/AGL \
+            -install_name /Library/Frameworks/AGL.framework/AGL "$RUNNER_TEMP/agl.c"
+
       - name: Install Linux build deps
         if: runner.os == 'Linux'
         run: |

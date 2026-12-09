@@ -14,6 +14,22 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebSockets Network)
 
+# macOS 上 Qt 6 的链接接口仍带着已废弃的 AGL.framework（macOS 10.14 起移除），
+# 新版 SDK 会直接报 `ld: framework 'AGL' not found`。这里把它从接口里摘掉。
+if (APPLE)
+    foreach(qt_target Qt6::Gui Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets
+                      Qt6::Network Qt6::WebSockets)
+        if (TARGET ${qt_target})
+            get_target_property(_qt_libs ${qt_target} INTERFACE_LINK_LIBRARIES)
+            if (_qt_libs)
+                list(FILTER _qt_libs EXCLUDE REGEX "AGL(\\.framework)?$")
+                set_target_properties(${qt_target} PROPERTIES
+                    INTERFACE_LINK_LIBRARIES "${_qt_libs}")
+            endif()
+        endif()
+    endforeach()
+endif()
+
 add_executable(tianyan-shell WIN32
     src/main.cpp
     src/mainwindow.h
