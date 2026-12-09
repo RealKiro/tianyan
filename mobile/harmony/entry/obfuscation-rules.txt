@@ -1,0 +1,2 @@
+# 混淆规则（release 构建默认关闭混淆，保留文件以满足 build-profile 引用）
+-keep-global-name

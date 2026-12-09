@@ -1,0 +1,27 @@
+#!/bin/sh
+# 天眼 HarmonyOS 工程构建入口。
+#
+# DevEco Studio 会生成自带的 hvigorw（含 wrapper 下载逻辑）；命令行与 CI 环境
+# 使用本脚本，需要：
+#   1) node / npx 可用
+#   2) 环境变量 DEVECO_SDK_HOME（或 OHOS_SDK_HOME）指向 HarmonyOS SDK
+#
+# 用法：./hvigorw assembleHap --mode module -p product=default -p buildMode=release
+set -e
+
+if [ -z "${DEVECO_SDK_HOME:-}" ] && [ -n "${OHOS_SDK_HOME:-}" ]; then
+  DEVECO_SDK_HOME="$OHOS_SDK_HOME"
+  export DEVECO_SDK_HOME
+fi
+
+if [ -z "${DEVECO_SDK_HOME:-}" ]; then
+  echo "未设置 DEVECO_SDK_HOME / OHOS_SDK_HOME（HarmonyOS SDK 路径）" >&2
+  exit 2
+fi
+
+if [ ! -d "$DEVECO_SDK_HOME" ]; then
+  echo "SDK 路径不存在：$DEVECO_SDK_HOME" >&2
+  exit 2
+fi
+
+exec npx --yes @ohos/hvigor@5.0.0 "$@"

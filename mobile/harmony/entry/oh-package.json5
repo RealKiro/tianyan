@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "天眼电子教室 HarmonyOS 学生端入口模块",
+  "main": "",
+  "author": "TianYan",
+  "license": "MIT",
+  "dependencies": {}
+}

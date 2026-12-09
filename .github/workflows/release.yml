@@ -301,6 +301,8 @@ jobs:
   build_harmony:
     name: Build HarmonyOS HAP
     if: ${{ vars.HARMONY_CI == 'true' }}
+    # 鸿蒙构建必须有装好 DevEco Studio / HarmonyOS SDK 的机器，公共 runner
+    # 不具备条件，故走自托管 runner。timeout 防止没有 runner 时无限排队。
     runs-on: [self-hosted, harmony]
     timeout-minutes: 30
     steps:
@@ -308,17 +310,22 @@ jobs:
       - name: Build HAP with DevEco
         working-directory: mobile/harmony
         shell: bash
-        run: ./hvigorw assembleHap
-      - uses: actions/upload-artifact@v4
+        run: |
+          chmod +x hvigorw
+          ./hvigorw assembleHap --no-daemon -p product=default -p buildMode=release
+      - name: Upload unsigned HAP
+        uses: actions/upload-artifact@v4
         with:
           name: pkg-harmony
-          path: mobile/harmony/**/build/default/outputs/default/*.hap
+          path: mobile/harmony/entry/build/**/outputs/**/*.hap
           if-no-files-found: error
           retention-days: 3
 
   release:
     needs: [build, build_android, build_harmony, build_ios]
-    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'skipped') && (needs.build_ios.result == 'success' || needs.build_ios.result == 'skipped') }}
+    # 桌面与 Android 是必达项；iOS（未签名）与鸿蒙（需自托管 runner）为可选项，
+    # 失败或缺席都不阻断整轮发布，只影响产物是否带上对应安装包。
+    if: ${{ always() && needs.build.result == 'success' && needs.build_android.result == 'success' && (needs.build_harmony.result == 'success' || needs.build_harmony.result == 'failure' || needs.build_harmony.result == 'skipped') && (needs.build_ios.result == 'success' || needs.build_ios.result == 'failure' || needs.build_ios.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -419,6 +426,7 @@ jobs:
               "- 龙芯 / MIPS 平台的教师端暂不支持屏幕采集，仅可管理名册与下发命令。",
               "- macOS 安装包未签名，首次需右键打开。",
               "- Android / iOS 统一发布未签名包，安装前需自行签名或放开未知来源。",
+              "- 鸿蒙 HAP 为未签名包，需用自签证书重新签名后才能安装；仅当仓库配置了 harmony 自托管 runner 并置 HARMONY_CI=true 时才随版本发布。",
           ])
 
           commits = "\n".join("- " + s for s in subjects[:30]) or "- （无提交记录）"

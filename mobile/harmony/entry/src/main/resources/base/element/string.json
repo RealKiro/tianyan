@@ -1,0 +1,9 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "天眼电子教室学生端" },
+    { "name": "ability_desc", "value": "连接教师端，接收课堂指令" },
+    { "name": "ability_label", "value": "天眼学生端" },
+    { "name": "permission_internet_reason", "value": "连接教师端控制通道需要网络权限" },
+    { "name": "permission_network_reason", "value": "显示本机网络状态需要网络信息权限" }
+  ]
+}

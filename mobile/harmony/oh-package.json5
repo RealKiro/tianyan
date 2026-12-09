@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "tianyan-harmony",
+  "version": "1.0.0",
+  "description": "天眼电子教室 HarmonyOS 学生端",
+  "main": "",
+  "author": "TianYan",
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}
