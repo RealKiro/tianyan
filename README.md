@@ -17,6 +17,27 @@
   黑白名单、文件分发/提交/共享、联网权限（有线与无线同时生效）、CSV/JSON 导入导出。
 - **学生端**：安装即开机自启（计划任务最高权限后台运行），灵动岛工具栏 + 系统托盘常驻图标（Shift+双击+密码进入，防破解），支持举手/发消息/交作业/请求广播（需教师批准）、黑白名单与策略豁免、断网自动锁屏还原。
 
+### 版本通道
+
+构建时通过 `-ldflags` 注入版本与通道，窗口标题栏与 `/api/info` 都会显示：
+
+| 通道 | 取值 | 含义 | GitHub Release 标记 |
+| --- | --- | --- | --- |
+| `alpha` | 预览版 | 功能未完整，仅内部试用 | 预发布 |
+| `beta` | **测试版（默认）** | 功能完整、待实机验证 | 预发布 |
+| `stable` | 正式版 | 通过实机验证后发布 | 正式版 |
+
+标签后缀优先于手动输入。版本标签格式为 `vYYYY.MM.DD-<提交号>`，可选后缀决定通道：
+
+| 标签示例 | 解析通道 |
+| --- | --- |
+| `v2026.12.10-929cdc9` | 取手动输入（默认 `beta`） |
+| `v2026.12.10-929cdc9-alpha` | `alpha` 预览版 |
+| `v2026.12.10-929cdc9-beta` | `beta` 测试版 |
+| `v2026.12.10-929cdc9-stable` | `stable` 正式版 |
+
+**当前所有构建默认 beta**，alpha / stable 的发版时机由实机测试结果决定，不自动升级通道。
+
 ## 界面预览
 
 | 教师端控制台 | 学生端灵动岛 + 工具栏 |
@@ -49,39 +70,43 @@
 | 学生原生交互 | **全程无浏览器**：举手（灵动岛一键）、发消息（原生输入框）、提交作业（原生文件选择器）、请求广播（灵动岛一键）、查看客户端状态（托盘 Shift+双击+密码解锁的原生状态窗口）；所有数据经学生端↔教师端 TCP 通道直传 |
 | 文件收发 | 教师批量发送文件到学生机；学生提交作业上传到教师机 |
 | 数据导入导出 | CSV / JSON 导入导出（学生姓名、IP、MAC、分组、编号） |
+| 联网管控 | 按学生开关外网：**有线与无线链路同时生效**（Windows `netsh`、Linux `iptables`、macOS `pf`），保留局域网、多播与教师地址，学生端无法自行绕过；策略随连接下发（`net{allow,keep}`），重连后自动恢复 |
 | 断网防护 | 学生拔掉教师连接实际使用的网线：检测到该网卡链路断开后自动锁屏（全黑背景+**红色警告文字**，键鼠无效），**不重启系统**；须该链路恢复且教师 TCP 连接重建后才自动解除（`-netdown-lock` 默认开）。软件无法阻止拔实体网线，也无法抵御长按电源键等硬件强制断电。其他失联时客户端持续重连；`-reboot-on-offline` 默认关闭 |
 | 资源占用 | 默认将学生缩略图降为 1 fps/360px，学生全屏回传和教师广播默认 5 fps/JPEG 质量 55；画面缩放使用较低 CPU 的双线性算法。可用教师端 `-demo-fps`、`-demo-width`、`-demo-quality` 按教室机器和网络调整 |
-| CI/CD | GitHub Actions：三平台原生测试 + 全目标交叉编译守卫 + `v*` 标签多平台安装包及 GitHub Release；Gitee Go：Go 1.27 测试/交叉编译 + `v*` 标签 Linux amd64/arm64 便携包及 Gitee Release |
+| CI/CD | GitHub Actions 三套流水线：**CI**（gofmt + vet + test + build，Windows/Linux/macOS 三平台原生 runner；另含 loong64/mips64le 等五目标交叉编译守卫与移动端模块校验）、**Desktop Shell**（Qt 6 外壳三平台编译链接）、**Release**（`v*` 标签构建全平台安装包 + `windeployqt` 部署 Qt 运行库）；Gitee Go：Go 1.27 测试/交叉编译 + `v*` 标签 Linux amd64/arm64 便携包及 Gitee Release |
 
 ## 目录结构
 
 ```
-cmd/teacher          教师端入口（-headless 只跑服务，界面交给外壳）
+cmd/teacher          教师端入口（-headless 只跑内核，界面交给外壳）
 cmd/student          学生端入口
-desktop              Qt 6 原生外壳（教师端窗口，CMake 工程）
-internal/protocol    帧封装 + 消息协议
+desktop              Qt 6 原生外壳（教师端窗口，CMake 工程 + Windows 资源）
+internal/protocol    帧封装 + 消息协议（含 net{allow,keep} 联网策略命令）
 internal/discovery   UDP 多播自动发现
 internal/capture     屏幕采集（JPEG）
 internal/gui         内置 Gio 原生窗口（外壳缺失时的兜底界面）
 internal/display     学生端广播显示窗口（全屏/窗口，Win32 原生实现）
 internal/dock        灵动岛悬浮工具栏（悬停展开/自动收回，Win32 原生实现）
 internal/tray        学生端托盘常驻图标（Shift+双击+密码进入，Win32 原生实现）
-internal/netinfo     有线/无线链路枚举与摘要（过滤虚拟网卡）
-internal/netctl      网络权限管控（netsh / iptables / pf）
-internal/version     版本号与发布通道（alpha/beta/stable）
+internal/netinfo     有线/无线链路枚举与摘要（过滤 VMware/Docker/Hyper-V/Tailscale）
+internal/netctl      网络权限管控（Windows netsh / Linux iptables / macOS pf）
+internal/version     版本号与发布通道（alpha/beta/stable，默认 beta）
 internal/control     系统控制（键鼠/音量/黑屏/开关机/打开；按平台分文件）
 internal/block       黑白名单 + 网站 hosts 屏蔽 + U盘游戏侦测
 internal/transfer    分块文件传输
 internal/student     学生端客户端
 internal/teacher     教师端服务端 + Hub + 本地 IPC
 mobile/go            移动端（Gio，教师端/学生端同源，gogio 构建）
-scripts              CI 打包脚本（dist.sh 组装目录 / make-deb.sh deb 构建）
+packaging/windows    NSIS 安装脚本（学生端 / 教师端 / 双端合一）
+scripts              dist.sh 组装目录、make-deb.sh 打 deb、build-shell.ps1 建 Qt 外壳、genicon 生成图标
+assets/icons         多尺寸 ICO/PNG 与 Windows 资源 syso（已提交，CI 不需 rcedit）
+docs                 HYBRID 架构说明、界面预览 SVG、Release 说明模板
 ```
 
 ## 构建与运行
 
 ```bash
-# 教师端（默认拉起原生 Qt 外壳；找不到外壳时回退内置 Gio 原生窗口）
+# 教师端（默认拉起同目录的 tianyan-shell；找不到时回退内置 Gio 原生窗口）
 go run ./cmd/teacher -http :8080 -port 5555
 
 # 只跑课堂内核，界面交给外部原生外壳（无头部署 / 远程接管）
@@ -90,14 +115,15 @@ go run ./cmd/teacher -headless -http :8080 -port 5555
 # 指定外壳可执行文件
 go run ./cmd/teacher -shell ./tianyan-shell
 
-# 构建 Qt 外壳（Windows 一键脚本会自动装 Qt6 + CMake + Ninja）
-# powershell -ExecutionPolicy Bypass -File scripts/build-shell.ps1
+# 构建 Qt 6 外壳（Windows 一键脚本：自动装 Qt6 + CMake + Ninja）
+powershell -ExecutionPolicy Bypass -File scripts/build-shell.ps1
 
-# Windows 便携版：scripts/dist.sh 生成 dist/windows-amd64/，
-# 双击「启动教师端.bat」即可；免安装、免浏览器、无需注册表。
+# 打便携包（自动注入版本与通道，产物在 dist/<name>/）
+VERSION=v2026.12.10-929cdc9 CHANNEL=beta bash scripts/dist.sh windows-amd64 windows
+# 双击 dist/windows-amd64/启动教师端.bat 即可；免安装、无需注册表。
 
-# 屏幕广播调优（默认 8fps / 最大宽 1600 / 质量 60；百兆局域网建议降低）
-# go run ./cmd/teacher -demo-fps 5 -demo-width 1280
+# 屏幕广播调优（默认 5fps / 最大宽 1280 / 质量 55；局域网条件好可调高）
+# go run ./cmd/teacher -demo-fps 8 -demo-width 1600 -demo-quality 60
 
 # 学生端（留空 -teacher 则自动发现教师机）
 go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
@@ -107,13 +133,13 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 # go run ./cmd/student -key 你的密钥
 
 # 学生端小工具栏
-# Windows 学生端启动后会自动显示原生悬浮工具栏，无需任何浏览器参与。
+# Windows 学生端启动后会自动显示原生灵动岛工具栏，无需任何浏览器参与。
 # 学生端只主动连接教师端控制端口（默认 TCP 5555）；5600 未提供本地 HTTP 服务。
 ```
 
-常用教师端参数：`-demo-fps 5`、`-demo-width 1280`、`-demo-quality 55`（屏幕广播的默认低带宽参数，可按课堂设备调高；学生屏幕转播默认 5 fps、质量 55）、`-no-toolbar`（隐藏顶部快捷工具栏）。
+**教师端参数**：`-headless`（只跑内核）、`-shell <路径>`（指定外壳）、`-name`（教师机名称）、`-port 5555`（学生控制端口）、`-http :8080`（本机 IPC 地址）、`-data`（数据/接收作业目录）、`-key`（共享密钥）、`-demo-fps 5` / `-demo-width 1280` / `-demo-quality 55`（屏幕广播默认低带宽参数，学生屏幕转播同样 5fps / 质量 55）。
 
-常用学生端参数：`-id 编号`、`-group 分组`、`-auto-mute`（教师上线自动静音，默认开）、`-reboot-on-offline`（断网倒计时重启，默认关）、`-offline-timeout 30s`、`-vnc-port 5900`（VNC 兼容端口，0=关闭）、`-no-toolbar`（隐藏顶部常驻小工具栏）、`-deny-features broadcast`（禁用屏幕广播接收）、`-deny-features screen`（禁用锁屏）。
+**学生端参数**：`-id 编号`、`-group 分组`、`-port 5555`、`-data`、`-key`、`-auto-mute`（教师上线自动静音，默认开）、`-vnc-port 5900`（VNC 兼容端口，0=关闭）、`-netdown-lock`（网线拔断自动锁屏，默认开）、`-netdown-timeout 3s`、`-offline-timeout 30s`、`-reconnect-restart 5m`（重连失败超时后重启客户端，0=禁用）、`-reboot-on-offline`（断网倒计时重启，默认关）、`-no-toolbar`（隐藏灵动岛）、`-no-tray`（隐藏托盘图标）、`-deny-features broadcast`（禁用广播接收）、`-deny-features screen`（禁用锁屏）。
 
 > 停靠工具栏仅 Windows 提供（macOS/Linux 自动跳过）。
 
@@ -136,7 +162,7 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 
 | 平台 | 标准格式安装包 | 功能状态 |
 | --- | --- | --- |
-| Windows amd64 | **exe 安装程序**（NSIS：学生端装完自动注册开机自启计划任务；教师端含开始菜单/桌面快捷方式）+ 便携 zip | 功能最完整 |
+| Windows amd64 | **exe 安装程序**（NSIS：学生端装完自动注册开机自启计划任务；教师端含 Qt 外壳 + `windeployqt` 运行库 + 开始菜单/桌面快捷方式）+ 便携 zip | 功能最完整 |
 | Linux amd64/arm64（含 UOS 统信、麒麟） | **deb**（含 `/etc/xdg/autostart` 登录自启 + systemd 单元）+ tar.gz | 静态编译免 glibc 依赖；以普通用户运行时执行该账户的应用黑白名单（root 启动时为安全起见跳过应用处理）；hosts + Chromium/Chrome/Edge 浏览器策略支持网站黑白名单（需 root）；X11 下屏幕尺寸/键鼠注入依赖 xdotool，音量依赖 pactl，会话锁屏依赖 loginctl 与桌面锁屏器；广播窗口和系统级输入锁定待完善 |
 | 国产信创 Linux：x86_64、ARM64、LoongArch64、MIPS64LE | tar.gz；UOS/麒麟提供 deb | 覆盖常见飞腾/鲲鹏/海光/兆芯/龙芯 Linux 环境的 Go 架构构建；普通用户运行时应用黑白名单基于该用户进程；LoongArch/MIPS 不提供屏幕采集；openEuler 等 RPM 系发行版可用 tar.gz，尚无 RPM 安装包 |
 | macOS amd64 (Intel) / arm64 (Apple Silicon) | **dmg**（拖拽安装，含教师端 + 学生端 .app，ad-hoc 签名） | 普通用户运行时应用黑白名单按该账户进程执行；root 启动时跳过应用处理；网站黑名单使用 hosts（需管理员权限），浏览器白名单策略待适配；音量/开关机/打开应用可用；屏幕采集原生编译，输入注入/锁屏/广播窗口待完善 |
@@ -145,13 +171,13 @@ go run ./cmd/student -teacher 192.168.1.10 -name 01号机 -group 第一组
 
 > 首次运行 macOS 包：右键 → 打开（绕过 Gatekeeper），或安装后执行 `xattr -cr /Applications/TianYan-*.app`。
 
-移动端上课：手机/平板安装 APK 后，学生端填写教师机局域网 IP（默认 `5555`）即可接入；教师端则在本机监听 `5555`，桌面学生端也能连它，可以「手机教师 + 桌面学生」混合组课。两个角色由同一份代码通过 `-role` 切换，**统一发布不签名版本**：Android 未签名包在部分系统会被拒绝安装，需自行 `apksigner` 签名；iOS 需自签或用 Xcode 重签后真机安装。
+移动端上课：手机/平板安装 APK 后，学生端填写教师机局域网 IP（默认 `5555`）即可接入；教师端则在本机监听 `5555`，桌面学生端也能连它，可以「手机教师 + 桌面学生」混合组课。两个角色由同一份代码通过 `-role student|teacher` 切换（另有 `-port`、`-ip`、`-name`、`-key` 参数），**统一发布不签名版本**：Android 未签名包在部分系统会被拒绝安装，需自行 `apksigner` 签名；iOS 需自签或用 Xcode 重签后真机安装。
 
 鸿蒙原生应用需使用 ArkTS/ArkUI 构建 HAP；当前项目没有该原生前端。HarmonyOS NEXT 已不再提供通用 Android APK 兼容层，不能把 Android APK 当作鸿蒙适配方案。[华为 HarmonyOS 开发文档](https://developer.huawei.com/consumer/en/harmonyos/develop/)
 
 **iOS / iPadOS 提供未签名 .app**（`tianyan-ios-unsigned.zip`，教师端 + 学生端）：真机安装需自签；系统沙箱仍限制屏幕采集与键鼠注入，移动端以名册/广播/消息类能力为主。
 
-CI 说明：GitHub 工作流位于 `.github/workflows/`，在 Windows/Linux/macOS 原生 runner 上执行 vet、测试与构建，并守卫 loong64/mips64le 等交叉编译目标；推送 `v*` 标签会构建并发布已提供的桌面平台安装包。Gitee Go 工作流位于 `.workflow/`，需在 Gitee 仓库启用 Gitee Go 并导入 `ci.yml`、`release.yml`；CI 安装 Go 1.27.4 后运行测试和交叉编译，标签发布提供 Linux amd64/arm64 便携包。Gitee 云端任务基于 Linux runner，不负责 Windows NSIS 安装器和 macOS DMG。
+CI 说明：GitHub 工作流位于 `.github/workflows/`——`ci.yml` 在三平台原生 runner 上跑 gofmt / vet / test / build，并守卫 loong64 / mips64le 等交叉编译目标；`desktop.yml` 单独编译三平台 Qt 6 外壳；`release.yml` 在 `v*` 标签时构建全平台安装包并发布。Gitee Go 工作流位于 `.workflow/`，需在 Gitee 仓库启用 Gitee Go 并导入 `ci.yml`、`release.yml`；CI 安装 Go 1.27.4 后运行测试和交叉编译，标签发布提供 Linux amd64/arm64 便携包。Gitee 云端任务基于 Linux runner，不负责 Windows NSIS 安装器和 macOS DMG。
 
 ## 权限说明
 
@@ -169,12 +195,55 @@ CI 说明：GitHub 工作流位于 `.github/workflows/`，在 Windows/Linux/macO
 6. ✅ 黑屏/静默 + 自定义文字
 7. ✅ 教师上线自动静音 + 远程调音量
 8. ✅ 投屏时强制屏蔽学生键鼠（全屏广播置顶窗口 + 低级键盘钩子拦截 Alt+Tab/Win/Alt+F4）
-9. ✅ 断网倒计时重启还原（`-reboot-on-offline`）
+9. ✅ 断网防护（拔网线自动锁屏并还原，`-netdown-lock` 默认开）；⬜ 倒计时重启（`-reboot-on-offline` 需手动开启）
 10. ✅ 教师发文件/收文件；✅ 学生屏幕转播给其他学生（选中学生作为广播源）
 11. ✅ 远程关机/重启/远程开机/打开应用与网页
 12. ⬜ 机房布局自动/手动分组 + 小组讨论倒计时/任务清单（按组投屏已可经“选中后广播”实现）
 13. ✅ CSV/JSON 导入导出；⬜ 极域专有格式（需按具体导出样本逆向）
 14. ⬜ 考试功能（自定义编号已支持，倒计时提醒等下一阶段）
+
+## 本地验证
+
+提交前建议按 CI 的口径跑一遍，可避免推到远端才发现问题：
+
+```bash
+# 格式与静态检查
+gofmt -l ./cmd ./internal        # 输出为空即合格
+go vet ./...
+
+# 单元测试（-short 跳过耗时用例）
+go test -short ./internal/...
+
+# 纯 Go 交叉编译守卫（与 CI cross-compile 作业一致）
+for t in "windows amd64" "linux amd64" "linux arm64" "linux loong64" "linux mips64le"; do
+  set -- $t
+  CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build ./...
+done
+
+# 移动端是独立模块，用纯 Go 目标验证 API 兼容（不需要 NDK）
+cd mobile/go && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
+```
+
+Linux 上跑 `go vet` 需要先装 Gio 依赖的图形头文件（与 CI 一致）：
+
+```bash
+sudo apt-get install -y --no-install-recommends \
+  libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev \
+  libxrandr-dev libxinerama-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libwayland-cursor0 libegl1-mesa-dev libgles2-mesa-dev \
+  libgl1-mesa-dev libvulkan-dev
+```
+
+## 已知限制与未验证项
+
+| 项目 | 状态 |
+| --- | --- |
+| Qt 6 外壳三平台编译 | ✅ CI 实测通过（Windows / Linux / macOS 均链接成功） |
+| NSIS 安装包编译 | ⬜ 开发机无 `makensis`，需一次 Release 运行确认 |
+| Android / iOS 安装包 | ⬜ 开发机无 SDK / NDK，交由 Release 工作流构建 |
+| 移动端真机联调 | ⬜ 协议与桌面端同源，但未做手机↔桌面实测 |
+| LoongArch / MIPS 屏幕采集 | ⬜ 仅提供名册与命令下发，截屏能力禁用 |
+| 网络权限管控 | ⬜ 三平台实现已就绪（netsh / iptables / pf），未在真机教室验证策略效果 |
 
 ## 安全与合规
 

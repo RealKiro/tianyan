@@ -14,34 +14,68 @@ concurrency:
 jobs:
   test:
     name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+
       # internal/gui 用 Gio 画原生窗口，Linux 上 CGO 编译需要 X11/GL/Vulkan/输入法头文件，
-      # 缺 xkbcommon、wayland-client、vulkan 任一都会让 go vet 直接失败。
+      # 缺 xkbcommon / wayland-client / vulkan / x11-xcb 任一都会让 go vet 直接失败。
       - name: Install Linux GUI headers
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libwayland-cursor0 libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libvulkan-dev
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev \
+            libxrandr-dev libxinerama-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libwayland-cursor0 \
+            libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev \
+            libvulkan-dev
+
+      - name: gofmt
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted=$(gofmt -l ./cmd ./internal)
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未格式化："
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...
+
+      - name: go build
+        run: go build ./...
 
   cross-compile:
     name: Cross-compile guard
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+
+      # 便携发布覆盖的五个目标：CGO 关闭，纯 Go 静态编译。
       - name: Verify portable release targets
         shell: bash
         run: |
@@ -57,8 +91,11 @@ jobs:
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build ./...
           done
 
-      # 移动端是独立模块，用纯 Go 的 windows 目标验证 API 兼容（不依赖 NDK）。
+      # 移动端是独立模块，用纯 Go 的 windows 目标验证 API 兼容（不依赖 Android NDK）。
       - name: Verify mobile module
+        working-directory: mobile/go
+        shell: bash
         run: |
-          cd mobile/go
+          set -euo pipefail
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build ./...
