@@ -67,6 +67,12 @@ jobs:
           retention-days: 3
 
   build:
+    # 必须等 Qt 外壳先跑完：此前 build 与 shell 并行，Fetch 步骤抢在外壳
+    # 上传 artifact 之前执行，download-artifact 找不到 shell-windows-amd64
+    # 于是静默跳过，导致安装包和便携 zip 里都没有外壳与 Qt 运行库。
+    # shell 作业本身 continue-on-error，失败时 build 仍继续（回退内核 GUI）。
+    needs: shell
+    if: ${{ always() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -356,8 +362,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
+          # 排除 tianyan-shell.exe：它是安装包/便携 zip 的内部组件，不该作为
+          # 独立发布产物出现（用户单独下载它毫无意义，且会误以为是可执行入口）。
           find artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.zip" -o -name "*.hap" \) \
-            -exec cp {} release/ \;
+            ! -name "tianyan-shell.exe" -exec cp {} release/ \;
           test -n "$(find release -maxdepth 1 -type f -print -quit)"
           (cd release && sha256sum * > SHA256SUMS.txt)
           ls -la release/
