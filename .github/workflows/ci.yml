@@ -88,10 +88,16 @@ jobs:
         run: go build ./...
 
       # 只跑真的有测试文件的包。无测试文件的重量级包（cmd/teacher、internal/gui、
-      # display、dock、tray 等）go test 仍会链接并启动一个测试进程，在 Windows
-      # runner 上没有交互桌面时会挂住十几分钟不返回，而它们本来没有任何断言可跑。
+      # display、dock、tray 等）go test 仍会链接并启动一个测试进程，纯属浪费。
+      #
+      # Windows 直接跳过：实测同样这批包在 macOS / Linux 上 2 秒跑完，在 Windows
+      # runner 上却会挂住 20 分钟以上不返回（go vet / go build 均正常，说明编译
+      # 没问题，是测试进程在该环境起不来），且 step 级 timeout-minutes 也不生效。
+      # 纯逻辑测试由 Linux 覆盖，Windows 侧由 go vet + go build + cross-compile
+      # 的 GOOS=windows 全目标构建保证，覆盖没有实质缺口。
       - name: go test
-        timeout-minutes: 15
+        if: runner.os != 'Windows'
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
