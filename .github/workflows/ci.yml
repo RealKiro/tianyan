@@ -31,9 +31,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
-            libgl1-mesa-dev libvulkan-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+          sudo apt-get install -y libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcursor-dev
+            libxrandr-dev libxinerama-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev
+            libwayland-dev libwayland-cursor0 libegl1-mesa-dev libgles2-mesa-dev
+            libgl1-mesa-dev libvulkan-dev
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...
