@@ -323,8 +323,11 @@ jobs:
           IPHONEOS_DEPLOYMENT_TARGET: '15.0'
         run: |
           go install gioui.org/cmd/gogio@v0.10.3
-          gogio -target ios -appid io.tianyan.student -o tianyan-student.app -ldflags '-X main.defaultRole=student' .
-          gogio -target ios -appid io.tianyan.teacher -o tianyan-teacher.app -ldflags '-X main.defaultRole=teacher' .
+          # gogio 不会自动探测 iOS SDK 版本，-minsdk 缺省为 0 会拼出
+          # -miphoneos-version-min=0.0，clang 直接报 invalid version number。
+          # 必须显式给出部署目标（iOS 15 覆盖当前所有在用的教学平板）。
+          gogio -target ios -minsdk 15 -appid io.tianyan.student -o tianyan-student.app -ldflags '-X main.defaultRole=student' .
+          gogio -target ios -minsdk 15 -appid io.tianyan.teacher -o tianyan-teacher.app -ldflags '-X main.defaultRole=teacher' .
           printf '%s\n' \
             '天眼电子教室 · iOS 未签名版' \
             '============================' \
