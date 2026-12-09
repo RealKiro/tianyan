@@ -55,7 +55,11 @@ build() { # build <pkg> <output>
     # portable binary (also smaller and reproducible).
     CGO_ENABLED=0 GOOS="$GOOS" GOARCH="${GOARCH:-}" \
       go build -trimpath -ldflags "$LDFLAGS -H=windowsgui" -o "$1" "$2"
-  elif [ "$2" = "./cmd/teacher" ] && [ "${GUI_CGO:-1}" = "1" ] && [ "${GOARCH:-}" = "$(go env GOARCH)" ]; then
+  # 只有目标架构等于宿主架构时才启用 cgo：交叉编译目标没有对应的 C 交叉
+  # 工具链，CGO_ENABLED=1 会让 x86 gcc 去汇编 arm64/loong64/mips64 的
+  # runtime/cgo 汇编文件并直接报错。注意必须用 GOHOSTARCH，不能用
+  # `go env GOARCH` —— 后者会被环境变量 GOARCH 覆盖，导致判断恒为真。
+  elif [ "$2" = "./cmd/teacher" ] && [ "${GUI_CGO:-1}" = "1" ] && [ "${GOARCH:-$(go env GOHOSTARCH)}" = "$(go env GOHOSTARCH)" ]; then
     # Teacher native GUI (Gio) needs cgo + X11/GL on Linux, Cocoa on macOS.
     # Student stays static (CGO=0) for dependency-free deb packages.
     CGO_ENABLED=1 GOOS="$GOOS" GOARCH="${GOARCH:-}" \
