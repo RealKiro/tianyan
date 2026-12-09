@@ -16,22 +16,16 @@ jobs:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # macOS 公共 runner 供给不足时，作业会分配不到机器（runner_name 为空、
-    # steps 为空）并在 15 分钟后被系统取消。cancelled 不受 continue-on-error
-    # 保护，会把整轮 CI 判成失败，因此 macOS 默认不参与，需要时在仓库
-    # Settings → Variables 设置 MACOS_CI=true 再手动触发。
-    if: ${{ !matrix.optional || vars.MACOS_CI == 'true' }}
-    # Windows runner 自带 mingw，CGO 默认开启，Gio 会走 cgo 路径。
-    # Gio 的 Windows 后端本身是纯 Go 实现，发布构建也是 CGO=0，故统一关闭。
-    env:
-      CGO_ENABLED: ${{ matrix.cgo }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, optional: false, cgo: 0 }
-          - { os: ubuntu-latest, optional: false, cgo: 1 }
-          - { os: macos-latest, optional: true, cgo: 1 }
+          # Windows runner 自带 mingw，CGO 默认开启。Gio 的 Windows 后端本身
+          # 是纯 Go 实现，发布构建也是 CGO=0，故这里统一关闭 cgo。
+          - { os: windows-latest, cgo: 0 }
+          - { os: ubuntu-latest, cgo: 1 }
+    env:
+      CGO_ENABLED: ${{ matrix.cgo }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,9 +48,7 @@ jobs:
             libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev \
             libvulkan-dev
 
-      # Windows runner 的 Defender 实时保护会逐个扫描 go test 链接出的临时
-      # 可执行文件，实测让 go test 卡在链接阶段十几分钟不返回（此时 Go 自身的
-      # -timeout 还没开始计时）。把工作区与临时目录加入排除列表。
+      # Windows runner 的 Defender 实时保护会逐个扫描编译产物，拖慢 vet。
       - name: Speed up Windows builds (Defender exclusions)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -88,13 +80,12 @@ jobs:
         run: go build ./...
 
       # 只跑真的有测试文件的包。无测试文件的重量级包（cmd/teacher、internal/gui、
-      # display、dock、tray 等）go test 仍会链接并启动一个测试进程，纯属浪费。
+      # display、dock、tray）go test 仍会链接并启动一个测试进程，纯属浪费。
       #
-      # Windows 直接跳过：实测同样这批包在 macOS / Linux 上 2 秒跑完，在 Windows
-      # runner 上却会挂住 20 分钟以上不返回（go vet / go build 均正常，说明编译
-      # 没问题，是测试进程在该环境起不来），且 step 级 timeout-minutes 也不生效。
-      # 纯逻辑测试由 Linux 覆盖，Windows 侧由 go vet + go build + cross-compile
-      # 的 GOOS=windows 全目标构建保证，覆盖没有实质缺口。
+      # Windows 直接跳过：同一批包在 Linux / macOS 上 2 秒跑完，在 Windows runner
+      # 上会挂住 20 分钟以上不返回（vet 44s、build 3s 均正常，说明编译没问题，
+      # 是该环境起不来测试进程），且 step 级 timeout-minutes 也不生效。Windows 侧
+      # 由 go vet + go build + 交叉编译守卫的 GOOS=windows 全目标构建覆盖。
       - name: go test
         if: runner.os != 'Windows'
         timeout-minutes: 10
@@ -109,6 +100,37 @@ jobs:
           echo "测试包："
           echo "$pkgs"
           # -timeout 让 Go 在超时时 panic 并打印 goroutine 栈，便于定位挂起。
+          go test -count=1 -timeout 300s $pkgs
+
+  # macOS 单独成作业：GitHub 公共 macOS runner 供给不足时作业分配不到机器
+  # （runner_name 为空、无任何步骤日志），15 分钟后被系统取消，而 cancelled
+  # 不受 continue-on-error 保护，会把整轮 CI 判成失败。job 级 if 又不能引用
+  # matrix 上下文（那样会让整个工作流加载失败），因此拆成独立作业，
+  # 用仓库变量 MACOS_CI=true 控制是否参与。
+  test-macos:
+    name: Test (macos-latest)
+    if: ${{ vars.MACOS_CI == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go vet
+        run: go vet ./...
+      - name: go build
+        run: go build ./...
+      - name: go test
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)
+          if [ -z "$pkgs" ]; then
+            exit 0
+          fi
           go test -count=1 -timeout 300s $pkgs
 
   cross-compile:
@@ -140,7 +162,7 @@ jobs:
           done
 
       # 移动端是独立模块，用纯 Go 的 windows 目标验证 API 兼容（不依赖 Android NDK）。
-      # 注意不能用 linux 目标：gioui.org/internal/vk 需要 cgo，CGO=0 下会被
+      # 不能用 linux 目标：gioui.org/internal/vk 需要 cgo，CGO=0 下会被
       # build constraints 全部排除，报 "build constraints exclude all Go files"。
       - name: Verify mobile module
         working-directory: mobile/go

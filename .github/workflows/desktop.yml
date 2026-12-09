@@ -16,27 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: windows-amd64, optional: false }
-          - { os: macos-latest, name: macos-arm64, optional: true }
-          - { os: ubuntu-latest, name: linux-amd64, optional: false }
+          - { os: windows-latest, name: windows-amd64 }
+          - { os: ubuntu-latest, name: linux-amd64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # 同 ci.yml：macOS runner 供给不足时作业会被系统取消，cancelled 不受
-    # continue-on-error 保护，故默认不参与，需要时设 MACOS_CI=true 开启。
-    if: ${{ !matrix.optional || vars.MACOS_CI == 'true' }}
     steps:
       - uses: actions/checkout@v4
-
-      # 兜底：CMakeLists 里已从 Qt 链接接口剔除 AGL，若仍被间接引入，
-      # 这里补一个空框架，避免 `ld: framework 'AGL' not found`。
-      - name: Stub AGL framework
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          sudo mkdir -p /Library/Frameworks/AGL.framework
-          printf 'void tianyan_agl_stub(void) {}\n' > "$RUNNER_TEMP/agl.c"
-          sudo clang -dynamiclib -o /Library/Frameworks/AGL.framework/AGL \
-            -install_name /Library/Frameworks/AGL.framework/AGL "$RUNNER_TEMP/agl.c"
 
       - name: Install Linux build deps
         if: runner.os == 'Linux'
@@ -82,6 +67,63 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shell-${{ matrix.name }}
+          path: shell-out/
+          if-no-files-found: error
+          retention-days: 7
+
+  # macOS 外壳单独成作业：公共 macOS runner 供给不足时作业分配不到机器
+  # （runner_name 为空、无任何步骤日志），15 分钟后被系统取消，而 cancelled
+  # 不受 continue-on-error 保护。job 级 if 不能引用 matrix 上下文（会让整个
+  # 工作流加载失败），因此拆开，用仓库变量 MACOS_CI=true 控制是否参与。
+  build-macos:
+    name: Build shell (macos-arm64)
+    if: ${{ vars.MACOS_CI == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # 兜底：CMakeLists 里已从 Qt 链接接口剔除 AGL，若仍被间接引入，
+      # 这里补一个空框架，避免 `ld: framework 'AGL' not found`。
+      - name: Stub AGL framework
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /Library/Frameworks/AGL.framework
+          printf 'void tianyan_agl_stub(void) {}\n' > "$RUNNER_TEMP/agl.c"
+          sudo clang -dynamiclib -o /Library/Frameworks/AGL.framework/AGL \
+            -install_name /Library/Frameworks/AGL.framework/AGL "$RUNNER_TEMP/agl.c"
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtwebsockets'
+          cache: true
+
+      - name: Configure
+        run: cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build desktop/build --config Release --parallel
+
+      - name: Collect binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shell-out
+          for cand in \
+            desktop/build/Release/tianyan-shell.exe \
+            desktop/build/tianyan-shell.exe \
+            desktop/build/tianyan-shell; do
+            if [ -f "$cand" ]; then cp "$cand" shell-out/; echo "collected $cand"; exit 0; fi
+          done
+          echo "tianyan-shell binary not found after build" >&2
+          find desktop/build -maxdepth 3 -name 'tianyan-shell*' -print >&2 || true
+          exit 1
+
+      - name: Upload shell
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-macos-arm64
           path: shell-out/
           if-no-files-found: error
           retention-days: 7
