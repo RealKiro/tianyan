@@ -380,7 +380,9 @@ func (u *UI) onToolbar(label string) {
 	case "屏幕广播":
 		u.client.Send(map[string]any{"type": "cmd", "ids": []string{}, "cmd": map[string]any{"broadcast": map[string]any{"fullscreen": true, "on": true}}})
 	case "语音广播":
-		u.client.Command(map[string]any{"chat": map[string]any{"text": "语音广播已开始"}})
+		// 麦克风采集由内核的 ffmpeg 管线负责，需教师机安装 ffmpeg。
+		u.client.Command(map[string]any{"audio": map[string]any{"on": true}})
+		u.statusMsg = "语音广播已开始（需教师机安装 ffmpeg、学生机安装 ffplay）"
 	case "学生演示":
 		u.client.Command(map[string]any{"demo": map[string]any{"on": true}})
 	case "监督控制", "全体遥控":
@@ -397,8 +399,20 @@ func (u *UI) onToolbar(label string) {
 		u.client.Command(map[string]any{"power": map[string]any{"action": "shutdown", "delay": 0}})
 	case "重启":
 		u.client.Command(map[string]any{"power": map[string]any{"action": "reboot", "delay": 0}})
-	case "考试", "讨论", "共享白板", "网络影院", "远程命令", "远程设置", "班级管理", "互动", "文件提交", "文件收集", "文件共享":
-		u.client.Command(map[string]any{"chat": map[string]any{"text": "【" + label + "】功能演示（原生界面）"}})
+	case "网络影院":
+		u.statusMsg = "网络影院需在 Qt 原生外壳中打开（输入视频地址）"
+	case "共享白板":
+		u.statusMsg = "共享白板需在 Qt 原生外壳中使用（支持笔迹同步）"
+	case "远程命令":
+		u.client.Command(map[string]any{"remote_cmd": map[string]any{"target": "notepad"}})
+		u.statusMsg = "已在选中学生机打开记事本"
+	case "远程设置":
+		u.client.Command(map[string]any{"remote_settings": map[string]any{
+			"allow_net": true, "lock_input": false,
+		}})
+		u.statusMsg = "已下发远程设置：恢复联网并解除输入锁"
+	case "考试", "讨论", "班级管理", "互动", "文件提交", "文件收集", "文件共享":
+		u.statusMsg = "【" + label + "】请在 Qt 原生外壳中使用"
 	}
 }
 

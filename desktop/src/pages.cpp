@@ -332,8 +332,8 @@ void ExamPage::setExam(bool on)
 
 // ---------------- WhiteboardPage ----------------
 
-WhiteboardPage::WhiteboardPage(QWidget *parent)
-    : QWidget(parent)
+WhiteboardPage::WhiteboardPage(ApiClient *api, QWidget *parent)
+    : QWidget(parent), m_api(api)
 {
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(16, 14, 16, 14);
@@ -354,6 +354,11 @@ WhiteboardPage::WhiteboardPage(QWidget *parent)
     auto *clear = new QPushButton(QStringLiteral("清空"), this);
     connect(clear, &QPushButton::clicked, this, [this] {
         m_strokes.clear();
+        if (m_api) {
+            QJsonObject stroke;
+            stroke.insert(QStringLiteral("clear"), true);
+            m_api->sendCommand(QJsonObject{{QStringLiteral("board_stroke"), stroke}});
+        }
         update();
     });
     bar->addWidget(clear);
@@ -369,7 +374,7 @@ void WhiteboardPage::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
-    const QRect canvas = rect().adjusted(16, 74, -16, -16);
+    const QRect canvas = canvasRect();
     p.fillRect(canvas, Qt::white);
     p.setPen(QPen(theme::Line, 1));
     p.drawRect(canvas);
@@ -408,5 +413,36 @@ void WhiteboardPage::mouseMoveEvent(QMouseEvent *event)
 void WhiteboardPage::mouseReleaseEvent(QMouseEvent *event)
 {
     Q_UNUSED(event);
+    if (m_drawing && !m_strokes.isEmpty())
+        broadcastStroke(m_strokes.last());
     m_drawing = false;
+}
+
+QRect WhiteboardPage::canvasRect() const
+{
+    return rect().adjusted(16, 74, -16, -16);
+}
+
+void WhiteboardPage::broadcastStroke(const Stroke &s) const
+{
+    if (!m_api || s.points.size() < 2)
+        return;
+    const QRect c = canvasRect();
+    if (c.width() <= 0 || c.height() <= 0)
+        return;
+
+    QJsonArray points;
+    for (const QPointF &pt : s.points) {
+        QJsonArray xy;
+        // 归一化到 0..1，学生端按各自分辨率还原，保证不同屏幕画得一样。
+        xy.append((pt.x() - c.left()) / double(c.width()));
+        xy.append((pt.y() - c.top()) / double(c.height()));
+        points.append(xy);
+    }
+    QJsonObject stroke;
+    stroke.insert(QStringLiteral("seq"), ++m_seq);
+    stroke.insert(QStringLiteral("color"), s.color.name());
+    stroke.insert(QStringLiteral("width"), s.width);
+    stroke.insert(QStringLiteral("points"), points);
+    m_api->sendCommand(QJsonObject{{QStringLiteral("board_stroke"), stroke}});
 }

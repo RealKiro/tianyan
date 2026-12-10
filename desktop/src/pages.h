@@ -80,12 +80,12 @@ private:
     QLabel *m_status = nullptr;
 };
 
-// 共享白板：教师端本地批注画板（学生端同步为后续版本）。
+// 共享白板：教师端批注画板，笔画实时广播给全体学生。
 class WhiteboardPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit WhiteboardPage(QWidget *parent = nullptr);
+    explicit WhiteboardPage(ApiClient *api, QWidget *parent = nullptr);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -100,8 +100,13 @@ private:
         QVector<QPointF> points;
     };
 
+    void broadcastStroke(const Stroke &s);
+    QRect canvasRect() const;
+
+    ApiClient *m_api = nullptr;
     QVector<Stroke> m_strokes;
     QColor m_color{32, 38, 48};
     int m_width = 3;
     bool m_drawing = false;
+    int m_seq = 0;
 };

@@ -198,8 +198,8 @@ func (u *UI) mainArea(gtx layout.Context, students []Student, frames map[string]
 								"右侧控制中心的「黑屏肃静」可用于临时管控。")
 					case "board":
 						return u.infoPage(gtx, "共享白板",
-							"白板批注在 Qt 原生外壳中提供（支持鼠标书写与清空）。\n"+
-								"学生端同步为后续版本功能。")
+							"共享白板在 Qt 原生外壳中提供：鼠标书写，笔迹实时同步到全体学生。\n"+
+								"新加入的学生会自动补齐已有笔迹。")
 					case "messages":
 						return u.messagesPage(gtx, msgs)
 					case "broadcast", "approval":

@@ -69,11 +69,14 @@ cmake --build desktop/build
 | 外壳 → 内核 | `GET /api/info` | 版本通道、数据目录、有线/无线链路 |
 
 支持的命令键：`black`、`lockscreen`、`lock_input`、`mute`、`volume`、`demo`、
-`power`、`blocklist`、`block_exempt`、`chat`、`net`。
+`power`、`blocklist`、`block_exempt`、`chat`、`net`、`cinema`、`remote_cmd`、
+`remote_settings`、`board_stroke`、`audio`。
 
 ## 已知边界
 
-- `语音广播` / `网络影院` / `全体遥控` / `远程命令` / `远程设置` 在界面上**置灰并给出原因**，
-  不做假实现。音频采集、H.264 编码与键鼠授权通道是下一阶段工作。
-- 共享白板目前只在教师端本地绘制，学生端同步需要新增白板消息与渲染层。
+- `语音广播` 需要教师机安装 ffmpeg、学生机安装 ffplay（PCM 走 `FrameAudio` 帧）；
+  `网络影院` 用学生机默认浏览器打开 URL，不做内置解码器。
+- `全体遥控` / `分组讨论` 仍需学生端授权通道，界面保持置灰并给出原因，不做假实现。
+- 共享白板笔迹以归一化坐标广播（`board_stroke`），学生端用纯 Go 渲染 JPEG 显示；
+  显示窗口目前仅 Windows 可用，其他平台为占位实现。
 - 缩略图仍由内核以 JPEG 提供（现有 Go 采集管线），后续迁到外壳侧做 DXGI + 硬编。

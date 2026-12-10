@@ -198,7 +198,7 @@ void MainWindow::buildPages()
     m_exam = new ExamPage(m_api, m_stack);
     m_stack->addWidget(m_exam); // 6
 
-    m_board = new WhiteboardPage(m_stack);
+    m_board = new WhiteboardPage(m_api, m_stack);
     m_stack->addWidget(m_board); // 7
 }
 
@@ -335,10 +335,14 @@ void MainWindow::buildToolbar()
                        QStringLiteral("把教师屏幕广播给全体学生"));
     m_demoAction->setCheckable(true);
 
-    unavailable(QStringLiteral("◉"), QStringLiteral("语音广播"), QColor(30, 170, 200),
-                QStringLiteral("语音广播需要音频采集管线（Qt Multimedia / FFmpeg），下一版本提供"));
-    unavailable(QStringLiteral("▶"), QStringLiteral("网络影院"), QColor(235, 120, 60),
-                QStringLiteral("网络影院需要视频解码管线，下一版本提供"));
+    m_cinemaAction = add(QStringLiteral("▶"), QStringLiteral("网络影院"), QColor(235, 120, 60),
+                         [this] { toggleCinema(); },
+                         QStringLiteral("让全体学生用浏览器打开同一视频地址，再次点击结束"));
+    m_cinemaAction->setCheckable(true);
+    m_audioAction = add(QStringLiteral("◉"), QStringLiteral("语音广播"), QColor(30, 170, 200),
+                        [this] { sendAudioBroadcast(m_audioAction->isChecked()); },
+                        QStringLiteral("向全体学生广播本机麦克风的语音，再次点击结束"));
+    m_audioAction->setCheckable(true);
     add(QStringLiteral("▤"), QStringLiteral("学生演示"), QColor(60, 150, 230),
         [this] { startStudentDemo(); }, QStringLiteral("把选中学生的屏幕转播给全班"));
     add(QStringLiteral("◎"), QStringLiteral("监督控制"), QColor(70, 130, 220), [this] {
@@ -351,7 +355,7 @@ void MainWindow::buildToolbar()
         showToast(QStringLiteral("正在全屏查看选中学生"));
     }, QStringLiteral("全屏查看选中学生"));
     unavailable(QStringLiteral("✥"), QStringLiteral("全体遥控"), QColor(80, 160, 210),
-                QStringLiteral("键鼠遥控需学生端授权通道，下一版本开放"));
+                QStringLiteral("键鼠遥控需学生端授权通道与 Qt 输入注入，下一版本开放"));
     add(QStringLiteral("⇪"), QStringLiteral("文件分发"), theme::Green, [this] {
         m_stack->setCurrentIndex(PageFileDist);
     });
@@ -374,10 +378,12 @@ void MainWindow::buildToolbar()
     add(QStringLiteral("▦"), QStringLiteral("共享白板"), QColor(60, 190, 180), [this] {
         m_stack->setCurrentIndex(PageBoard);
     });
-    unavailable(QStringLiteral("⌘"), QStringLiteral("远程命令"), QColor(70, 90, 120),
-                QStringLiteral("为避免命令注入风险，远程命令默认关闭，需显式开启白名单"));
-    unavailable(QStringLiteral("⚙"), QStringLiteral("远程设置"), QColor(90, 100, 120),
-                QStringLiteral("远程设置需要学生端配置服务，下一版本提供"));
+    add(QStringLiteral("⌘"), QStringLiteral("远程命令"), QColor(70, 90, 120),
+        [this] { openRemoteCommandDialog(); },
+        QStringLiteral("在选中学生机上打开白名单程序（记事本/计算器/资源管理器等）"));
+    add(QStringLiteral("⚙"), QStringLiteral("远程设置"), QColor(90, 100, 120),
+        [this] { openRemoteSettingsDialog(); },
+        QStringLiteral("批量下发音量/静音/联网/输入锁设置"));
     add(QStringLiteral("▦"), QStringLiteral("班级管理"), QColor(60, 120, 190), [this] {
         m_stack->setCurrentIndex(PagePolicy);
     });
@@ -687,6 +693,84 @@ void MainWindow::showToast(const QString &text)
 void MainWindow::sendCmd(const QJsonObject &cmd)
 {
     m_api->sendCommand(cmd, m_api->selected());
+}
+
+void MainWindow::toggleCinema()
+{
+    if (m_cinemaAction && m_cinemaAction->isChecked()) {
+        bool ok = false;
+        const QString url = QInputDialog::getText(
+            this, QStringLiteral("网络影院"),
+            QStringLiteral("输入视频地址（http/https，全体学生用浏览器打开）："),
+            QLineEdit::Normal, QString(), &ok);
+        if (!ok || url.trimmed().isEmpty()) {
+            if (m_cinemaAction) m_cinemaAction->setChecked(false);
+            return;
+        }
+        m_api->sendCommand(QJsonObject{{QStringLiteral("cinema"),
+            QJsonObject{{QStringLiteral("on"), true},
+                        {QStringLiteral("url"), url.trimmed()}}}});
+        showToast(QStringLiteral("已向全体学生打开影院：") + url.trimmed());
+    } else {
+        m_api->sendCommand(QJsonObject{{QStringLiteral("cinema"),
+            QJsonObject{{QStringLiteral("on"), false}}}});
+        showToast(QStringLiteral("已结束网络影院"));
+    }
+}
+
+void MainWindow::sendAudioBroadcast(bool on)
+{
+    m_api->sendCommand(QJsonObject{{QStringLiteral("audio"),
+        QJsonObject{{QStringLiteral("on"), on}}}});
+    if (m_audioAction) m_audioAction->setChecked(on);
+    showToast(on ? QStringLiteral("语音广播已开始（需学生机安装 ffplay）")
+                 : QStringLiteral("语音广播已结束"));
+}
+
+void MainWindow::openRemoteCommandDialog()
+{
+    if (m_api->selected().isEmpty()) {
+        showToast(QStringLiteral("请先选择学生机"));
+        return;
+    }
+    const QStringList programs = {QStringLiteral("记事本"), QStringLiteral("计算器"),
+                                  QStringLiteral("画图"), QStringLiteral("资源管理器")};
+    bool ok = false;
+    const QString choice = QInputDialog::getItem(
+        this, QStringLiteral("远程命令"), QStringLiteral("在选中学生机打开："),
+        programs, 0, false, &ok);
+    if (!ok) return;
+    QString token;
+    if (choice == QStringLiteral("记事本")) token = QStringLiteral("notepad");
+    else if (choice == QStringLiteral("计算器")) token = QStringLiteral("calc");
+    else if (choice == QStringLiteral("画图")) token = QStringLiteral("mspaint");
+    else if (choice == QStringLiteral("资源管理器")) token = QStringLiteral("explorer");
+    if (token.isEmpty()) return;
+    m_api->sendCommand(QJsonObject{{QStringLiteral("remote_cmd"),
+        QJsonObject{{QStringLiteral("target"), token}}}}, m_api->selected());
+    showToast(QStringLiteral("已下发：") + choice);
+}
+
+void MainWindow::openRemoteSettingsDialog()
+{
+    if (m_api->selected().isEmpty()) {
+        showToast(QStringLiteral("请先选择学生机"));
+        return;
+    }
+    bool ok = false;
+    const int vol = QInputDialog::getInt(
+        this, QStringLiteral("远程设置"), QStringLiteral("统一音量（0-100，-1 表示不修改）："),
+        -1, -1, 100, 1, &ok);
+    if (!ok) return;
+
+    QJsonObject settings;
+    if (vol >= 0) settings.insert(QStringLiteral("volume"), vol);
+    settings.insert(QStringLiteral("allow_net"), true);
+    settings.insert(QStringLiteral("lock_input"), false);
+    m_api->sendCommand(QJsonObject{{QStringLiteral("remote_settings"), settings}},
+                       m_api->selected());
+    showToast(vol >= 0 ? QStringLiteral("已下发设置，音量 ") + QString::number(vol)
+                       : QStringLiteral("已下发设置：恢复联网并解除输入锁"));
 }
 
 void MainWindow::toggleDemo(bool on)

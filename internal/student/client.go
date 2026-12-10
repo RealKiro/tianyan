@@ -19,8 +19,10 @@ import (
 	"sync"
 	"time"
 
+	"tianyan/internal/audio"
 	"tianyan/internal/auth"
 	"tianyan/internal/block"
+	"tianyan/internal/board"
 	"tianyan/internal/capture"
 	"tianyan/internal/control"
 	"tianyan/internal/discovery"
@@ -100,6 +102,11 @@ type Client struct {
 	demoFullscreen  bool
 	demoing         bool
 	broadcastActive bool // teacher broadcast command active, including unsupported displays
+
+	boardSess     *display.Session // shared whiteboard display window
+	boardCanvas   *board.Canvas
+	cinemaURL     string // URL of the currently open cinema window
+	audioPlayback *audio.Playback
 
 	authNonce    string
 	authVerified bool
@@ -300,6 +307,8 @@ func (c *Client) runConnection(conn net.Conn) {
 	c.mu.Unlock()
 
 	c.sendJSON(protocol.NewMessage("hello", c.buildHello()))
+	// 请求白板历史：若教师已经开始画，新加入的学生要补齐已有笔迹。
+	c.sendJSON(protocol.NewMessage("board_sync", protocol.BoardSync{}))
 
 	// 共享密钥认证：向教师端发起挑战，验证教师端身份。
 	c.mu.Lock()
@@ -341,7 +350,9 @@ func (c *Client) runConnection(conn net.Conn) {
 	c.readLoop(conn) // blocks until the connection closes
 
 	close(done)
-	c.closeDemo() // teacher gone = broadcast over
+	c.closeDemo()  // teacher gone = broadcast over
+	c.closeBoard() // shared whiteboard window
+	c.applyAudioState(false)
 	c.setBroadcastState("", "与教师断开连接")
 	c.mu.Lock()
 	c.conn = nil
@@ -395,6 +406,13 @@ func (c *Client) readLoop(conn net.Conn) {
 				if sess != nil {
 					sess.Update(payload[1:])
 				}
+			}
+		case protocol.FrameAudio:
+			c.mu.Lock()
+			player := c.audioPlayback
+			c.mu.Unlock()
+			if player != nil {
+				_ = player.Write(payload)
 			}
 		case protocol.FrameFile:
 			if info, done, err := c.recv.Handle(payload, c.cfg.DataDir); err != nil {
@@ -642,6 +660,22 @@ func (c *Client) handleMessage(msg protocol.Message) {
 		}
 		c.sendAck(msg.ID, nil)
 
+	case "cinema":
+		var ci protocol.Cinema
+		_ = json.Unmarshal(msg.Data, &ci)
+		c.applyCinema(ci, msg.ID)
+
+	case "audio_state":
+		var a protocol.AudioBroadcast
+		_ = json.Unmarshal(msg.Data, &a)
+		c.applyAudioState(a.On)
+		c.sendAck(msg.ID, nil)
+
+	case "board_stroke":
+		var bs protocol.BoardStroke
+		_ = json.Unmarshal(msg.Data, &bs)
+		c.applyBoardStroke(bs, msg.ID)
+
 	case "chat":
 		var ch protocol.Chat
 		_ = json.Unmarshal(msg.Data, &ch)
@@ -883,6 +917,116 @@ func (c *Client) closeDemo() {
 	}
 	c.notifyDemoing(false)
 	c.sendStatus()
+}
+
+// applyBoardStroke updates the shared whiteboard. The first stroke opens a
+// display window; every stroke then re-renders the whole canvas to a JPEG.
+func (c *Client) applyBoardStroke(bs protocol.BoardStroke, msgID string) {
+	c.mu.Lock()
+	if c.boardCanvas == nil {
+		c.boardCanvas = board.New()
+	}
+	canvas := c.boardCanvas
+	c.mu.Unlock()
+
+	canvas.Apply(bs)
+	if canvas.Empty() {
+		c.closeBoard()
+		c.sendAck(msgID, nil)
+		return
+	}
+
+	c.mu.Lock()
+	sess := c.boardSess
+	c.mu.Unlock()
+	if sess == nil {
+		if !display.Supported() {
+			c.sendAck(msgID, errors.New("该系统暂不支持白板显示窗口"))
+			return
+		}
+		var err error
+		sess, err = display.NewSession("天眼 · 共享白板", false)
+		if err != nil {
+			c.sendAck(msgID, err)
+			return
+		}
+		c.mu.Lock()
+		c.boardSess = sess
+		c.mu.Unlock()
+	}
+
+	jpg, err := canvas.Render()
+	if err != nil {
+		c.sendAck(msgID, err)
+		return
+	}
+	sess.Update(jpg)
+	c.sendAck(msgID, nil)
+}
+
+func (c *Client) closeBoard() {
+	c.mu.Lock()
+	sess := c.boardSess
+	c.boardSess = nil
+	c.mu.Unlock()
+	if sess != nil {
+		sess.Close()
+	}
+}
+
+// applyCinema opens (or closes) a media URL in the student's browser.
+func (c *Client) applyCinema(cn protocol.Cinema, msgID string) {
+	if !cn.On {
+		var target string
+		c.mu.Lock()
+		target, c.cinemaURL = c.cinemaURL, ""
+		c.mu.Unlock()
+		if target != "" {
+			_ = c.ctrl.CloseWindow(cn.Title)
+		}
+		c.sendAck(msgID, nil)
+		return
+	}
+	u := strings.TrimSpace(cn.URL)
+	if u == "" || !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		c.sendAck(msgID, errors.New("影院地址必须是 http(s) URL"))
+		return
+	}
+	c.mu.Lock()
+	c.cinemaURL = u
+	c.mu.Unlock()
+	c.sendAck(msgID, c.ctrl.Open(u))
+}
+
+// applyAudioState opens/closes the PCM player for the teacher's voice stream.
+func (c *Client) applyAudioState(on bool) {
+	c.mu.Lock()
+	player := c.audioPlayback
+	c.mu.Unlock()
+	if !on {
+		if player != nil {
+			player.Close()
+		}
+		c.mu.Lock()
+		c.audioPlayback = nil
+		c.mu.Unlock()
+		return
+	}
+	if player != nil {
+		return
+	}
+	if !audio.PlaybackAvailable() {
+		log.Printf("student: voice broadcast needs ffplay (%s)", audio.PlayerHint())
+		return
+	}
+	p, err := audio.NewPlayback()
+	if err != nil {
+		log.Printf("student: audio playback: %v", err)
+		return
+	}
+	c.mu.Lock()
+	c.audioPlayback = p
+	c.mu.Unlock()
 }
 
 func (c *Client) thumbLoop(done <-chan struct{}) {

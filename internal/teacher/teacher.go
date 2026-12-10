@@ -22,6 +22,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"tianyan/internal/audio"
 	"tianyan/internal/auth"
 	"tianyan/internal/block"
 	"tianyan/internal/capture"
@@ -67,7 +68,24 @@ type Server struct {
 	recv     *transfer.Receiver
 
 	demo    demoState
+	board   boardState
+	audio   audioState
 	pending []string // student ids with an unanswered broadcast request
+}
+
+// audioState tracks the teacher's microphone broadcast via ffmpeg.
+type audioState struct {
+	mu     sync.Mutex
+	active bool
+	stop   chan struct{}
+}
+
+// boardState keeps the current whiteboard stroke history so a student that
+// joins late (or reconnects) can be brought up to date via board_sync.
+type boardState struct {
+	mu      sync.Mutex
+	strokes []protocol.BoardStroke
+	seq     int
 }
 
 // demoState tracks the current screen broadcast (Veyon's demo feature):
@@ -359,6 +377,13 @@ func (s *Server) handleStudent(conn net.Conn) {
 					_ = json.Unmarshal(msg.Data, &ch)
 					s.hub.broadcast(eventMsg("chat", id, ch.From, ch.Text))
 				}
+			case "board_sync":
+				// A student that joined/reattached asks for the stroke history.
+				if id != "" {
+					var bs protocol.BoardSync
+					_ = json.Unmarshal(msg.Data, &bs)
+					s.resyncBoard(id, bs.From)
+				}
 			}
 
 		case protocol.FrameImage:
@@ -509,16 +534,32 @@ type command struct {
 		Fullscreen bool   `json:"fullscreen"`
 		Source     string `json:"source"` // "" / "teacher" = teacher screen, else student id
 	} `json:"demo,omitempty"`
-	LockScreen  *protocol.LockScreen  `json:"lockscreen,omitempty"`
-	Open        *protocol.Open        `json:"open,omitempty"`
-	Close       *protocol.Close       `json:"close,omitempty"`
-	Power       *protocol.Power       `json:"power,omitempty"`
-	BlockList   *protocol.BlockList   `json:"blocklist,omitempty"`
-	BlockExempt *protocol.BlockExempt `json:"block_exempt,omitempty"`
-	Net         *protocol.Net         `json:"net,omitempty"`
-	Chat        *struct {
+	LockScreen     *protocol.LockScreen     `json:"lockscreen,omitempty"`
+	Open           *protocol.Open           `json:"open,omitempty"`
+	Close          *protocol.Close          `json:"close,omitempty"`
+	Power          *protocol.Power          `json:"power,omitempty"`
+	BlockList      *protocol.BlockList      `json:"blocklist,omitempty"`
+	BlockExempt    *protocol.BlockExempt    `json:"block_exempt,omitempty"`
+	Net            *protocol.Net            `json:"net,omitempty"`
+	Cinema         *protocol.Cinema         `json:"cinema,omitempty"`
+	RemoteCommand  *protocol.RemoteCommand  `json:"remote_cmd,omitempty"`
+	RemoteSettings *protocol.RemoteSettings `json:"remote_settings,omitempty"`
+	BoardStroke    *protocol.BoardStroke    `json:"board_stroke,omitempty"`
+	AudioBroadcast *protocol.AudioBroadcast `json:"audio,omitempty"`
+	Chat           *struct {
 		Text string `json:"text"`
 	} `json:"chat,omitempty"`
+}
+
+// remoteCommandAllowList limits remote commands to a fixed set of harmless,
+// non-shell program tokens. Arbitrary shell strings are deliberately rejected
+// to avoid turning the classroom channel into a remote shell.
+var remoteCommandAllowList = map[string]string{
+	"notepad":  "notepad.exe",
+	"calc":     "calc.exe",
+	"write":    "write.exe",
+	"explorer": "explorer.exe",
+	"mspaint":  "mspaint.exe",
 }
 
 func (s *Server) dispatchCommand(ids []string, raw json.RawMessage) {
@@ -573,6 +614,27 @@ func (s *Server) dispatchCommand(ids []string, raw json.RawMessage) {
 		msg = protocol.NewMessage("net", *cmd.Net)
 	case cmd.LockScreen != nil:
 		msg = protocol.NewMessage("lockscreen", *cmd.LockScreen)
+	case cmd.Cinema != nil:
+		// Cinema is a whole-class mode: ignore per-student selection so every
+		// machine opens (or closes) the same URL.
+		s.broadcastToAll(protocol.NewMessage("cinema", *cmd.Cinema))
+		return
+	case cmd.RemoteCommand != nil:
+		target, ok := remoteCommandAllowList[strings.ToLower(strings.TrimSpace(cmd.RemoteCommand.Target))]
+		if !ok {
+			s.hub.broadcast(eventMsg("error", "", "教师", "远程命令不在允许列表中"))
+			return
+		}
+		msg = protocol.NewMessage("open", protocol.Open{Kind: "app", Target: target})
+	case cmd.RemoteSettings != nil:
+		s.dispatchSettings(ids, *cmd.RemoteSettings)
+		return
+	case cmd.BoardStroke != nil:
+		s.dispatchBoardStroke(ids, *cmd.BoardStroke)
+		return
+	case cmd.AudioBroadcast != nil:
+		s.setAudioBroadcast(cmd.AudioBroadcast.On)
+		return
 	case cmd.Chat != nil:
 		msg = protocol.NewMessage("chat", protocol.Chat{From: "教师", Text: cmd.Chat.Text})
 	default:
@@ -584,6 +646,134 @@ func (s *Server) dispatchCommand(ids []string, raw json.RawMessage) {
 	}
 	for _, id := range ids {
 		s.sendToStudent(id, msg)
+	}
+}
+
+// dispatchSettings applies a RemoteSettings bundle by reusing the existing
+// single-purpose commands, so all platform-specific logic stays in one place.
+func (s *Server) dispatchSettings(ids []string, st protocol.RemoteSettings) {
+	if st.Volume != nil {
+		s.dispatchCommand(ids, mustJSON(map[string]any{"volume": protocol.Volume{Level: *st.Volume}}))
+	}
+	if st.Mute != nil {
+		s.dispatchCommand(ids, mustJSON(map[string]any{"mute": protocol.Mute{On: *st.Mute}}))
+	}
+	if st.AllowNet != nil {
+		s.dispatchCommand(ids, mustJSON(map[string]any{"net": protocol.Net{Allow: *st.AllowNet}}))
+	}
+	if st.LockInput != nil {
+		s.dispatchCommand(ids, mustJSON(map[string]any{"lock_input": protocol.LockInput{On: *st.LockInput}}))
+	}
+}
+
+func mustJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// dispatchBoardStroke records the stroke for late joiners and forwards it to
+// the selected students (or the whole class when no selection is given).
+func (s *Server) dispatchBoardStroke(ids []string, stroke protocol.BoardStroke) {
+	s.board.mu.Lock()
+	if stroke.Clear {
+		s.board.strokes = nil
+		s.board.seq = 0
+	} else {
+		if stroke.Seq == 0 {
+			s.board.seq++
+			stroke.Seq = s.board.seq
+		}
+		s.board.strokes = append(s.board.strokes, stroke)
+		if len(s.board.strokes) > 2048 {
+			s.board.strokes = s.board.strokes[len(s.board.strokes)-2048:]
+		}
+	}
+	s.board.mu.Unlock()
+
+	msg := protocol.NewMessage("board_stroke", stroke)
+	if len(ids) == 0 {
+		s.broadcastToAll(msg)
+		return
+	}
+	for _, id := range ids {
+		s.sendToStudent(id, msg)
+	}
+}
+
+// resyncBoard sends a clear followed by all recorded strokes to one student.
+func (s *Server) resyncBoard(id string, from int) {
+	s.board.mu.Lock()
+	strokes := append([]protocol.BoardStroke(nil), s.board.strokes...)
+	s.board.mu.Unlock()
+	s.sendToStudent(id, protocol.NewMessage("board_stroke", protocol.BoardStroke{Clear: true}))
+	for _, st := range strokes {
+		if st.Seq >= from {
+			s.sendToStudent(id, protocol.NewMessage("board_stroke", st))
+		}
+	}
+}
+
+// setAudioBroadcast starts or stops the microphone PCM stream to all students.
+func (s *Server) setAudioBroadcast(on bool) {
+	s.audio.mu.Lock()
+	if on == s.audio.active {
+		s.audio.mu.Unlock()
+		return
+	}
+	if !on {
+		s.audio.active = false
+		if s.audio.stop != nil {
+			close(s.audio.stop)
+			s.audio.stop = nil
+		}
+		s.audio.mu.Unlock()
+		s.broadcastToAll(protocol.NewMessage("audio_state", protocol.AudioBroadcast{On: false}))
+		return
+	}
+	if !audio.CaptureAvailable() {
+		s.audio.mu.Unlock()
+		s.hub.broadcast(eventMsg("error", "", "教师", "语音广播需要本机安装 ffmpeg"))
+		return
+	}
+	stop := make(chan struct{})
+	s.audio.active = true
+	s.audio.stop = stop
+	s.audio.mu.Unlock()
+
+	s.broadcastToAll(protocol.NewMessage("audio_state", protocol.AudioBroadcast{On: true}))
+	go s.runAudioCapture(stop)
+}
+
+// runAudioCapture pumps PCM frames from ffmpeg to every online student.
+func (s *Server) runAudioCapture(stop <-chan struct{}) {
+	cap, frames, err := audio.NewCapture()
+	if err != nil {
+		log.Printf("teacher: audio capture: %v", err)
+		s.hub.broadcast(eventMsg("error", "", "教师", "麦克风采集失败："+err.Error()))
+		return
+	}
+	defer cap.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case frame, ok := <-frames:
+			if !ok {
+				return
+			}
+			// fan out with a deadline; a slow student never stalls the stream.
+			for _, student := range s.demoTargets("") {
+				student.writeMu.Lock()
+				s.mu.Lock()
+				conn := student.conn
+				s.mu.Unlock()
+				if conn != nil {
+					_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+					_ = protocol.WriteFrame(conn, protocol.FrameAudio, frame)
+				}
+				student.writeMu.Unlock()
+			}
+		}
 	}
 }
 

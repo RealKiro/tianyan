@@ -49,6 +49,11 @@ private:
     void sendPower(const QString &action);
     void sendCmd(const QJsonObject &cmd);
 
+    void toggleCinema();
+    void openRemoteCommandDialog();
+    void openRemoteSettingsDialog();
+    void sendAudioBroadcast(bool on);
+
     QIcon glyphIcon(const QString &glyph, const QColor &color);
 
     ApiClient *m_api = nullptr;
@@ -71,6 +76,8 @@ private:
     QComboBox *m_sortBox = nullptr;
     QLineEdit *m_search = nullptr;
     QAction *m_demoAction = nullptr;
+    QAction *m_cinemaAction = nullptr;
+    QAction *m_audioAction = nullptr;
     QActionGroup *m_sideGroup = nullptr;
 
     QLabel *m_lblConn = nullptr;

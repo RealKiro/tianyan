@@ -14,6 +14,7 @@ const (
 	FrameJSON  byte = 0x01 // JSON control message
 	FrameImage byte = 0x02 // JPEG screen frame (student -> teacher)
 	FrameFile  byte = 0x03 // file transfer chunk (both directions)
+	FrameAudio byte = 0x05 // PCM audio chunk (teacher -> students)
 )
 
 // Image stream modes (first byte of a FrameImage payload).
@@ -21,6 +22,7 @@ const (
 	ImageThumb byte = 0x01
 	ImageFull  byte = 0x02
 	ImageDemo  byte = 0x03 // broadcast frame (teacher -> student)
+	ImageBoard byte = 0x04 // shared whiteboard snapshot (teacher -> student)
 )
 
 // MaxFrameSize bounds a single frame to avoid unbounded allocations.
@@ -196,6 +198,51 @@ type Power struct {
 	Action string `json:"action"` // shutdown | reboot | logout
 	Delay  int    `json:"delay"`  // seconds
 	Abort  bool   `json:"abort"`
+}
+
+// AudioBroadcast starts/stops the microphone PCM stream from the teacher.
+type AudioBroadcast struct {
+	On bool `json:"on"`
+}
+
+// Cinema opens a media URL on student machines in a kiosk-ish browser window.
+// Stopping sends On=false, which closes the window opened for this URL.
+type Cinema struct {
+	On    bool   `json:"on"`
+	URL   string `json:"url,omitempty"`
+	Title string `json:"title,omitempty"`
+}
+
+// RemoteCommand launches an allow-listed program on student machines. Target
+// must be one of the tokens accepted by control.Controller.Open; arbitrary
+// shell commands are deliberately rejected on the server side.
+type RemoteCommand struct {
+	Target string `json:"target"` // notepad | calc | explorer | write | ...
+	Args   string `json:"args,omitempty"`
+}
+
+// RemoteSettings applies a bundle of policies to student machines in one shot.
+type RemoteSettings struct {
+	Volume    *int  `json:"volume,omitempty"`
+	Mute      *bool `json:"mute,omitempty"`
+	AllowNet  *bool `json:"allow_net,omitempty"`
+	LockInput *bool `json:"lock_input,omitempty"`
+}
+
+// BoardStroke is one incremental stroke for the shared whiteboard. Points are
+// normalized to 0..1 so students with different resolutions draw the same
+// shape. Seq lets a student detect a gap and ask the teacher to resync.
+type BoardStroke struct {
+	Seq    int          `json:"seq"`
+	Clear  bool         `json:"clear,omitempty"`
+	Color  string       `json:"color,omitempty"`
+	Width  int          `json:"width,omitempty"`
+	Points [][2]float64 `json:"points,omitempty"`
+}
+
+// BoardSync asks the teacher to resend all strokes (used after a gap).
+type BoardSync struct {
+	From int `json:"from,omitempty"`
 }
 
 // Chat is a text message in either direction.
