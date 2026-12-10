@@ -365,16 +365,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build HAP with DevEco
-        working-directory: mobile/harmony
         shell: bash
+        # 统一走 scripts/build-harmony.sh：自动探测 SDK 路径、固定 hvigor 缓存、
+        # 只收集 unsigned 产物，本地与 CI 行为一致。
         run: |
-          chmod +x hvigorw
-          ./hvigorw assembleHap --no-daemon -p product=default -p buildMode=release
+          chmod +x scripts/build-harmony.sh
+          scripts/build-harmony.sh dist/harmony
       - name: Upload unsigned HAP
         uses: actions/upload-artifact@v4
         with:
           name: pkg-harmony
-          path: mobile/harmony/entry/build/**/outputs/**/*.hap
+          path: dist/harmony/*.hap
           if-no-files-found: error
           retention-days: 3
 
