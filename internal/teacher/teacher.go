@@ -70,7 +70,14 @@ type Server struct {
 	demo    demoState
 	board   boardState
 	audio   audioState
+	groups  groupState
 	pending []string // student ids with an unanswered broadcast request
+}
+
+// groupState holds the current discussion grouping (student id -> group no).
+type groupState struct {
+	mu     sync.Mutex
+	assign map[string]int
 }
 
 // audioState tracks the teacher's microphone broadcast via ffmpeg.
@@ -384,6 +391,17 @@ func (s *Server) handleStudent(conn net.Conn) {
 					_ = json.Unmarshal(msg.Data, &bs)
 					s.resyncBoard(id, bs.From)
 				}
+			case "group_msg":
+				// A student speaks inside its assigned group. The teacher
+				// relays to all members and mirrors to the teacher UI.
+				if id != "" {
+					var gm protocol.GroupMessage
+					if json.Unmarshal(msg.Data, &gm) == nil {
+						gm.From = id
+						gm.Name = s.studentName(id)
+						s.relayGroupMessage(gm)
+					}
+				}
 			}
 
 		case protocol.FrameImage:
@@ -546,6 +564,8 @@ type command struct {
 	RemoteSettings *protocol.RemoteSettings `json:"remote_settings,omitempty"`
 	BoardStroke    *protocol.BoardStroke    `json:"board_stroke,omitempty"`
 	AudioBroadcast *protocol.AudioBroadcast `json:"audio,omitempty"`
+	GroupAssign    *protocol.GroupAssign    `json:"group_assign,omitempty"`
+	GroupMessage   *protocol.GroupMessage   `json:"group_msg,omitempty"`
 	Chat           *struct {
 		Text string `json:"text"`
 	} `json:"chat,omitempty"`
@@ -634,6 +654,12 @@ func (s *Server) dispatchCommand(ids []string, raw json.RawMessage) {
 		return
 	case cmd.AudioBroadcast != nil:
 		s.setAudioBroadcast(cmd.AudioBroadcast.On)
+		return
+	case cmd.GroupAssign != nil:
+		s.applyGroupAssign(*cmd.GroupAssign)
+		return
+	case cmd.GroupMessage != nil:
+		s.relayGroupMessage(*cmd.GroupMessage)
 		return
 	case cmd.Chat != nil:
 		msg = protocol.NewMessage("chat", protocol.Chat{From: "教师", Text: cmd.Chat.Text})
@@ -775,6 +801,70 @@ func (s *Server) runAudioCapture(stop <-chan struct{}) {
 			}
 		}
 	}
+}
+
+// applyGroupAssign stores the grouping and notifies every student of its
+// own group number. A group of 0 means "ungrouped".
+func (s *Server) applyGroupAssign(ga protocol.GroupAssign) {
+	assign := make(map[string]int, len(ga.Groups))
+	for _, m := range ga.Groups {
+		assign[m.ID] = m.Group
+	}
+	s.groups.mu.Lock()
+	s.groups.assign = assign
+	s.groups.mu.Unlock()
+
+	// Push each student only its own group, plus the full roster so the UI
+	// can show who is in which group.
+	for id, g := range assign {
+		s.sendToStudent(id, protocol.NewMessage("group_assign", protocol.GroupAssign{
+			Groups: []protocol.GroupMember{{ID: id, Group: g}},
+		}))
+	}
+	s.hub.broadcast(eventMsg("group_assign", "", "教师", fmt.Sprintf("已划分 %d 个讨论组", groupCount(assign))))
+}
+
+func groupCount(assign map[string]int) int {
+	max := 0
+	for _, g := range assign {
+		if g > max {
+			max = g
+		}
+	}
+	return max
+}
+
+// relayGroupMessage sends a group chat line to every member of that group and
+// mirrors it to the teacher UI for moderation. The sender is included so it
+// sees its own message echoed back (single source of truth).
+func (s *Server) relayGroupMessage(gm protocol.GroupMessage) {
+	if gm.Group <= 0 {
+		return
+	}
+	s.groups.mu.Lock()
+	assign := s.groups.assign
+	members := make([]string, 0, 8)
+	for id, g := range assign {
+		if g == gm.Group {
+			members = append(members, id)
+		}
+	}
+	s.groups.mu.Unlock()
+
+	msg := protocol.NewMessage("group_msg", gm)
+	for _, id := range members {
+		s.sendToStudent(id, msg)
+	}
+	// Teacher UI mirror.
+	raw, _ := json.Marshal(map[string]any{
+		"type":  "event",
+		"kind":  "group_msg",
+		"id":    gm.From,
+		"from":  gm.Name,
+		"text":  gm.Text,
+		"group": gm.Group,
+	})
+	s.hub.broadcast(raw)
 }
 
 func (s *Server) broadcastToAll(msg protocol.Message) {

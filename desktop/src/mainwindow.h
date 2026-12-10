@@ -22,6 +22,7 @@ class ReportPage;
 class StudentGrid;
 class VolumeSlider;
 class WhiteboardPage;
+class RemoteView;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -53,6 +54,8 @@ private:
     void openRemoteCommandDialog();
     void openRemoteSettingsDialog();
     void sendAudioBroadcast(bool on);
+    void startRemoteControl();
+    void onFullFrame(const QString &id);
 
     QIcon glyphIcon(const QString &glyph, const QColor &color);
 
@@ -79,6 +82,7 @@ private:
     QAction *m_cinemaAction = nullptr;
     QAction *m_audioAction = nullptr;
     QActionGroup *m_sideGroup = nullptr;
+    RemoteView *m_remote = nullptr; // active remote-control window (owned)
 
     QLabel *m_lblConn = nullptr;
     QLabel *m_lblCount = nullptr;

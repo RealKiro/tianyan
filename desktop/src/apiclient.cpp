@@ -140,14 +140,19 @@ void ApiClient::onText(const QString &text)
     }
 
     if (type == QLatin1String("frame")) {
-        if (m.value(QStringLiteral("mode")).toString() != QLatin1String("thumb"))
-            return;
+        const QString mode = m.value(QStringLiteral("mode")).toString();
         const QString id = m.value(QStringLiteral("id")).toString();
         const QByteArray raw = QByteArray::fromBase64(m.value(QStringLiteral("jpg")).toString().toLatin1());
         if (id.isEmpty() || raw.isEmpty())
             return;
         QPixmap pm;
-        if (pm.loadFromData(raw, "JPG")) {
+        if (!pm.loadFromData(raw, "JPG"))
+            return;
+        if (mode == QLatin1String("full")) {
+            // Full-resolution frames feed the remote-control window.
+            m_fullFrames.insert(id, pm);
+            emit fullFrameUpdated(id);
+        } else if (mode == QLatin1String("thumb")) {
             m_thumbs.insert(id, pm);
             emit thumbUpdated(id);
         }
@@ -269,6 +274,17 @@ void ApiClient::sendView(const QString &id, const QString &mode)
     o.insert(QStringLiteral("type"), QStringLiteral("view"));
     o.insert(QStringLiteral("id"), id);
     o.insert(QStringLiteral("mode"), mode);
+    m_ws.sendTextMessage(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+}
+
+void ApiClient::sendInput(const QString &id, const QJsonObject &input)
+{
+    if (m_ws.state() != QAbstractSocket::ConnectedState || id.isEmpty())
+        return;
+    QJsonObject o;
+    o.insert(QStringLiteral("type"), QStringLiteral("input"));
+    o.insert(QStringLiteral("id"), id);
+    o.insert(QStringLiteral("input"), input);
     m_ws.sendTextMessage(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
 }
 

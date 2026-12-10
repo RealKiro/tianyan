@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPixmap>
@@ -61,6 +62,7 @@ public:
     const QVector<Student> &roster() const { return m_roster; }
     const ServerInfo &info() const { return m_info; }
     QPixmap thumb(const QString &id) const { return m_thumbs.value(id); }
+    QPixmap fullFrame(const QString &id) const { return m_fullFrames.value(id); }
     qint64 firstSeen(const QString &id) const { return m_seen.value(id); }
 
     bool connected() const { return m_up; }
@@ -74,11 +76,13 @@ public:
     void sendCommand(const QJsonObject &cmd, const QStringList &ids = {});
     void sendVolume(int level);
     void sendView(const QString &id, const QString &mode);
+    void sendInput(const QString &id, const QJsonObject &input);
     void uploadFile(const QString &path, const QStringList &ids);
 
 signals:
     void rosterUpdated();
     void thumbUpdated(const QString &id);
+    void fullFrameUpdated(const QString &id);
     void infoUpdated();
     void demoChanged(bool active, const QString &sourceName);
     void eventText(const QString &text);
@@ -99,6 +103,7 @@ private:
 
     QVector<Student> m_roster;
     QHash<QString, QPixmap> m_thumbs;
+    QHash<QString, QPixmap> m_fullFrames;
     QHash<QString, qint64> m_seen;
     ServerInfo m_info;
     QStringList m_selected;

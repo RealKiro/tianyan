@@ -70,13 +70,18 @@ cmake --build desktop/build
 
 支持的命令键：`black`、`lockscreen`、`lock_input`、`mute`、`volume`、`demo`、
 `power`、`blocklist`、`block_exempt`、`chat`、`net`、`cinema`、`remote_cmd`、
-`remote_settings`、`board_stroke`、`audio`。
+`remote_settings`、`board_stroke`、`audio`、`group_assign`、`group_msg`。
+另有 WebSocket 消息 `view`（全屏订阅）、`input`（遥控键鼠转发）、`fullFrameUpdated`（全屏帧回传）。
 
 ## 已知边界
 
 - `语音广播` 需要教师机安装 ffmpeg、学生机安装 ffplay（PCM 走 `FrameAudio` 帧）；
-  `网络影院` 用学生机默认浏览器打开 URL，不做内置解码器。
-- `全体遥控` / `分组讨论` 仍需学生端授权通道，界面保持置灰并给出原因，不做假实现。
+  `网络影院` 用学生机默认浏览器打开 URL，不做内置解码器。移动端学生端不播放音频。
+- `全体遥控`：全屏画面由内核 `view:full` 订阅回传（`fullFrameUpdated`），
+  `RemoteView` 把本机键鼠转成 `input` 消息转发。Windows 注入完整；Linux 依赖 `xdotool`；
+  macOS 经 System Events（需辅助功能权限，粗粒度注入：按键原子化、右键用 Ctrl+点击）。
+- `分组讨论`：`group_assign` 下发分组，`group_msg` 由教师端按组中转；
+  桌面学生端在灵动岛状态行显示，移动端有独立分组 UI。
 - 共享白板笔迹以归一化坐标广播（`board_stroke`），学生端用纯 Go 渲染 JPEG 显示；
-  显示窗口目前仅 Windows 可用，其他平台为占位实现。
+  Windows 为原生窗口，macOS/Linux/信创为本地 MJPEG + 浏览器全屏页，移动端为 Gio 画布。
 - 缩略图仍由内核以 JPEG 提供（现有 Go 采集管线），后续迁到外壳侧做 DXGI + 硬编。

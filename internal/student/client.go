@@ -132,6 +132,8 @@ type Client struct {
 
 	msgMu          sync.Mutex
 	lastTeacherMsg string
+	groupNo        int    // assigned discussion group (0 = none)
+	lastGroupMsg   string // most recent group message shown on the dock
 
 	// Hooks used by the docked toolbar (see cmd/student/main.go).
 	OnUpdate        func() // any user-visible state changed; refresh the bar text
@@ -676,6 +678,35 @@ func (c *Client) handleMessage(msg protocol.Message) {
 		_ = json.Unmarshal(msg.Data, &bs)
 		c.applyBoardStroke(bs, msg.ID)
 
+	case "group_assign":
+		var ga protocol.GroupAssign
+		if json.Unmarshal(msg.Data, &ga) == nil {
+			for _, m := range ga.Groups {
+				if m.ID == c.cfg.StudentID || m.ID == c.mac {
+					c.msgMu.Lock()
+					c.groupNo = m.Group
+					c.msgMu.Unlock()
+					c.notifyUpdate()
+					break
+				}
+			}
+		}
+
+	case "group_msg":
+		var gm protocol.GroupMessage
+		if json.Unmarshal(msg.Data, &gm) == nil {
+			c.msgMu.Lock()
+			if gm.Group == c.groupNo || gm.Group == 0 {
+				prefix := gm.Name
+				if prefix == "" {
+					prefix = "组员"
+				}
+				c.lastGroupMsg = prefix + "：" + gm.Text
+			}
+			c.msgMu.Unlock()
+			c.notifyUpdate()
+		}
+
 	case "chat":
 		var ch protocol.Chat
 		_ = json.Unmarshal(msg.Data, &ch)
@@ -767,9 +798,17 @@ func (c *Client) StatusLine() string {
 	c.mu.Unlock()
 	c.msgMu.Lock()
 	lastMsg := c.lastTeacherMsg
+	lastGroup := c.lastGroupMsg
+	group := c.groupNo
 	c.msgMu.Unlock()
 	if !online {
 		return "未连接教师机"
+	}
+	if lastGroup != "" {
+		if group > 0 {
+			return fmt.Sprintf("[%d组] %s", group, lastGroup)
+		}
+		return lastGroup
 	}
 	switch state {
 	case "pending":
@@ -1147,6 +1186,32 @@ func (c *Client) SendChatMessage(text string) {
 		return
 	}
 	c.sendChat(text)
+}
+
+// SendGroupMessage sends a line to the student's assigned discussion group.
+// The teacher relays it to every member of the same group.
+func (c *Client) SendGroupMessage(text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	c.msgMu.Lock()
+	group := c.groupNo
+	c.msgMu.Unlock()
+	if group <= 0 {
+		return // not assigned to a group
+	}
+	c.sendJSON(protocol.NewMessage("group_msg", protocol.GroupMessage{
+		Group: group,
+		Text:  text,
+	}))
+}
+
+// GroupNumber returns the assigned discussion group (0 = none).
+func (c *Client) GroupNumber() int {
+	c.msgMu.Lock()
+	defer c.msgMu.Unlock()
+	return c.groupNo
 }
 
 // SendHomework pushes a local file to the teacher as submitted homework

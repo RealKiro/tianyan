@@ -9,30 +9,110 @@ import (
 	"strings"
 )
 
-// darwinController is a best-effort macOS implementation. Input injection is
-// intentionally deferred (it requires CGEvent via cgo and Accessibility
-// permission); audio, launch and power use osascript / open.
+// darwinController implements system control via osascript / System Events.
+// The student binary is built with CGO_ENABLED=0 (static), so CGEvent via cgo
+// is not available. System Events works without cgo but requires the
+// Accessibility permission for the student app; the first injected event will
+// fail with a clear osascript error if it has not been granted.
 type darwinController struct{}
 
 // New returns the macOS controller.
 func New() (Controller, error) { return &darwinController{}, nil }
 
-func (c *darwinController) ScreenSize() (int, int) { return 0, 0 }
+// osa runs an AppleScript fragment.
+func osa(script string) error {
+	return exec.Command("osascript", "-e", script).Run()
+}
 
+func (c *darwinController) ScreenSize() (int, int) {
+	out, err := exec.Command("osascript", "-e",
+		"tell application \"Finder\" to get bounds of window of desktop").Output()
+	if err != nil {
+		return 0, 0
+	}
+	// Format: "0, 0, 1920, 1080"
+	parts := strings.Split(strings.TrimSpace(string(out)), ",")
+	if len(parts) != 4 {
+		return 0, 0
+		w, e1 := strconv.Atoi(strings.TrimSpace(parts[2]))
+		h, e2 := strconv.Atoi(strings.TrimSpace(parts[3]))
+		if e1 != nil || e2 != nil {
+			return 0, 0
+		}
+		return w, h
+	}
+	return 0, 0
+}
+
+// MouseMove positions the pointer via System Events. Coordinates are absolute.
 func (c *darwinController) MouseMove(x, y int) error {
-	return fmt.Errorf("control: input injection not yet implemented on macOS")
+	return osa(fmt.Sprintf(
+		"tell application \"System Events\" to set position of mouse to {%d, %d}",
+		x, y))
 }
 
+// MouseButton clicks at the current pointer position. macOS System Events has
+// no discrete down/up primitives, so both edges issue a click; remote drag
+// gestures degrade to repeated clicks but basic control works.
 func (c *darwinController) MouseButton(button string, down bool) error {
-	return fmt.Errorf("control: input injection not yet implemented on macOS")
+	if !down {
+		return nil // click fires on the down edge
+	}
+	switch button {
+	case "left":
+		return osa("tell application \"System Events\" to click")
+	case "right":
+		// Control+click is the portable right-click under System Events.
+		return osa("tell application \"System Events\" to {control down} click {control up}")
+	default:
+		return osa("tell application \"System Events\" to click")
+	}
 }
 
+// macOS virtual key codes used by System Events' "key code" command.
+var darwinKeyCodes = map[string]int{
+	"return": 36, "enter": 36, "escape": 53, "esc": 53,
+	"space": 49, "delete": 51, "backspace": 51, "tab": 48,
+	"up": 126, "down": 125, "left": 123, "right": 124,
+	"pageup": 116, "pagedown": 121, "home": 115, "end": 119,
+}
+
+// MouseScroll scrolls at the pointer. System Events has no wheel primitive;
+// Page Up/Down is a usable stand-in for coarse scrolling.
 func (c *darwinController) MouseScroll(dy int) error {
-	return fmt.Errorf("control: input injection not yet implemented on macOS")
+	if dy == 0 {
+		return nil
+	}
+	code := darwinKeyCodes["pagedown"]
+	if dy < 0 {
+		code = darwinKeyCodes["pageup"]
+	}
+	return osa(fmt.Sprintf("tell application \"System Events\" to key code %d", code))
 }
 
+// Key injects a key press. name is a single character or a browser key code
+// (Enter/Escape/ArrowUp/...). Only the down edge fires; System Events keys are
+// atomic press+release.
 func (c *darwinController) Key(key string, down bool) error {
-	return fmt.Errorf("control: input injection not yet implemented on macOS")
+	if !down {
+		return nil
+	}
+	name := strings.ToLower(strings.TrimSpace(key))
+	if code, ok := darwinKeyCodes[name]; ok {
+		return osa(fmt.Sprintf("tell application \"System Events\" to key code %d", code))
+	}
+	if strings.HasPrefix(name, "arrow") {
+		if code, ok := darwinKeyCodes[strings.TrimPrefix(name, "arrow")]; ok {
+			return osa(fmt.Sprintf("tell application \"System Events\" to key code %d", code))
+		}
+	}
+	if name == "" {
+		return fmt.Errorf("control: empty key")
+	}
+	// Literal character (escape quotes so AppleScript stays valid).
+	name = strings.ReplaceAll(name, "\\", "\\\\")
+	name = strings.ReplaceAll(name, "\"", "\\\"")
+	return osa(fmt.Sprintf("tell application \"System Events\" to keystroke \"%s\"", name))
 }
 
 func (c *darwinController) SetMute(on bool) error {

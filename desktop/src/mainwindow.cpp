@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "remoteview.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -88,6 +89,7 @@ MainWindow::MainWindow(const QUrl &base, QWidget *parent)
     connect(m_api, &ApiClient::thumbUpdated, this, [this](const QString &id) {
         m_grid->setThumb(id, m_api->thumb(id));
     });
+    connect(m_api, &ApiClient::fullFrameUpdated, this, &MainWindow::onFullFrame);
     connect(m_api, &ApiClient::infoUpdated, this, [this] {
         updateTitle();
         updateStatus();
@@ -232,14 +234,8 @@ void MainWindow::buildMenus()
     remote->addAction(QStringLiteral("结束广播"), this, [this] { toggleDemo(false); });
     remote->addAction(QStringLiteral("学生演示"), this, &MainWindow::startStudentDemo);
     remote->addSeparator();
-    remote->addAction(QStringLiteral("监督控制（全屏查看）"), this, [this] {
-        const QStringList sel = m_api->selected();
-        if (sel.isEmpty()) {
-            showToast(QStringLiteral("请先选择一台学生机"));
-            return;
-        }
-        m_api->sendView(sel.first(), QStringLiteral("full"));
-        showToast(QStringLiteral("正在全屏查看 %1").arg(sel.first()));
+    remote->addAction(QStringLiteral("监督控制（全屏遥控）"), this, [this] {
+        startRemoteControl();
     });
 
     auto *ctrl = menuBar()->addMenu(QStringLiteral("控制(C)"));
@@ -346,16 +342,11 @@ void MainWindow::buildToolbar()
     add(QStringLiteral("▤"), QStringLiteral("学生演示"), QColor(60, 150, 230),
         [this] { startStudentDemo(); }, QStringLiteral("把选中学生的屏幕转播给全班"));
     add(QStringLiteral("◎"), QStringLiteral("监督控制"), QColor(70, 130, 220), [this] {
-        const QStringList sel = m_api->selected();
-        if (sel.isEmpty()) {
-            showToast(QStringLiteral("请先选择一台学生机"));
-            return;
-        }
-        m_api->sendView(sel.first(), QStringLiteral("full"));
-        showToast(QStringLiteral("正在全屏查看选中学生"));
-    }, QStringLiteral("全屏查看选中学生"));
-    unavailable(QStringLiteral("✥"), QStringLiteral("全体遥控"), QColor(80, 160, 210),
-                QStringLiteral("键鼠遥控需学生端授权通道与 Qt 输入注入，下一版本开放"));
+        startRemoteControl();
+    }, QStringLiteral("全屏查看并遥控选中学生"));
+    add(QStringLiteral("✥"), QStringLiteral("全体遥控"), QColor(80, 160, 210),
+        [this] { startRemoteControl(); },
+        QStringLiteral("打开选中学生的全屏画面，在本窗口操作即可遥控该学生机"));
     add(QStringLiteral("⇪"), QStringLiteral("文件分发"), theme::Green, [this] {
         m_stack->setCurrentIndex(PageFileDist);
     });
@@ -693,6 +684,46 @@ void MainWindow::showToast(const QString &text)
 void MainWindow::sendCmd(const QJsonObject &cmd)
 {
     m_api->sendCommand(cmd, m_api->selected());
+}
+
+void MainWindow::startRemoteControl()
+{
+    const QStringList sel = m_api->selected();
+    if (sel.isEmpty()) {
+        showToast(QStringLiteral("请先选择一台学生机"));
+        return;
+    }
+    const QString id = sel.first();
+    QString name = id;
+    for (const Student &s : m_api->roster()) {
+        if (s.id == id) {
+            name = s.name.isEmpty() ? id : s.name;
+            break;
+        }
+    }
+    if (m_remote) {
+        m_remote->close();
+        m_remote = nullptr;
+    }
+    m_remote = new RemoteView(m_api, id, name, this);
+    connect(m_remote, &RemoteView::closed, this, [this] {
+        // Stop the full frame subscription when the remote window goes away.
+        if (m_remote) {
+            m_api->sendView(m_remote->objectName(), QStringLiteral("off"));
+        }
+        m_remote = nullptr;
+    });
+    // Identify the window so the close handler can address the right student.
+    m_remote->setObjectName(id);
+    m_api->sendView(id, QStringLiteral("full"));
+    showToast(QStringLiteral("正在遥控 %1，点击画面即可操作").arg(name));
+}
+
+void MainWindow::onFullFrame(const QString &id)
+{
+    if (!m_remote || m_remote->objectName() != id)
+        return;
+    m_remote->setFrame(m_api->fullFrame(id));
 }
 
 void MainWindow::toggleCinema()

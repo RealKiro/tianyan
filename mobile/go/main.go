@@ -29,9 +29,17 @@ import (
 	"sync"
 	"time"
 
+	"image"
+	"image/color"
+	"math"
+	"strconv"
+
 	"gioui.org/app"
+	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -41,7 +49,9 @@ type C = layout.Context
 type D = layout.Dimensions
 
 const (
-	frameJSON byte = 0x01
+	frameJSON  byte = 0x01
+	frameImage byte = 0x02
+	frameAudio byte = 0x05
 
 	defaultPort = "5555"
 	maxLogLines = 40
@@ -79,27 +89,44 @@ func writeMessage(w io.Writer, m Message) error {
 	return err
 }
 
-func readMessage(r io.Reader) (Message, error) {
+// readFrame reads one length-prefixed frame of any type.
+func readFrame(r io.Reader) (byte, []byte, error) {
 	var hdr [5]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return Message{}, err
+		return 0, nil, err
 	}
 	n := binary.BigEndian.Uint32(hdr[1:])
 	if n > maxFrame {
-		return Message{}, errors.New("frame too large")
+		return 0, nil, errors.New("frame too large")
 	}
 	payload := make([]byte, n)
 	if _, err := io.ReadFull(r, payload); err != nil {
-		return Message{}, err
+		return 0, nil, err
 	}
-	if hdr[0] != frameJSON {
-		return Message{}, fmt.Errorf("unsupported frame type %d", hdr[0])
+	return hdr[0], payload, nil
+}
+
+// readMessage reads JSON control frames. Binary frames (screen broadcast
+// images, audio PCM) are consumed and skipped rather than treated as a fatal
+// protocol error: mobile has no in-process decoder/player, but it must not
+// drop the whole connection when the teacher starts a broadcast or voice
+// session. The on-screen notice is updated through the corresponding JSON
+// control message (demo / audio_state).
+func readMessage(r io.Reader) (Message, error) {
+	for {
+		typ, payload, err := readFrame(r)
+		if err != nil {
+			return Message{}, err
+		}
+		if typ != frameJSON {
+			continue // skip image/audio binary frames
+		}
+		var m Message
+		if err := json.Unmarshal(payload, &m); err != nil {
+			return Message{}, err
+		}
+		return m, nil
 	}
-	var m Message
-	if err := json.Unmarshal(payload, &m); err != nil {
-		return Message{}, err
-	}
-	return m, nil
 }
 
 // authToken 与 internal/auth 的 HMAC 算法保持一致。
@@ -158,6 +185,16 @@ func (l *logRing) entries() []string {
 	return out
 }
 
+// boardPoint is one normalized point of a whiteboard stroke.
+type boardPoint struct{ X, Y float64 }
+
+// boardStroke is one stroke rendered on the mobile whiteboard canvas.
+type boardStroke struct {
+	Color  string
+	Width  int
+	Points []boardPoint
+}
+
 type studentState struct {
 	logs    logRing
 	mu      sync.Mutex
@@ -167,6 +204,15 @@ type studentState struct {
 	locked  bool
 	text    string
 	demo    bool
+
+	groupNo      int
+	lastGroupMsg string
+	groupMsgs    []string // recent discussion lines for the list
+
+	audioOn bool // teacher's voice broadcast active (no mobile PCM player)
+
+	boardSeq     int
+	boardStrokes []boardStroke // current whiteboard content
 }
 
 func (s *studentState) setStatus(text string) {
@@ -175,11 +221,31 @@ func (s *studentState) setStatus(text string) {
 	s.mu.Unlock()
 }
 
-// view 返回 UI 需要的快照。
-func (s *studentState) view() (status string, locked bool, text string, demo bool) {
+// studentView 是 UI 需要的状态快照。
+type studentView struct {
+	status    string
+	locked    bool
+	text      string
+	demo      bool
+	groupNo   int
+	audioOn   bool
+	board     []boardStroke // copy of strokes for rendering
+	groupMsgs []string
+}
+
+func (s *studentState) view() studentView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status, s.locked, s.text, s.demo
+	return studentView{
+		status:    s.status,
+		locked:    s.locked,
+		text:      s.text,
+		demo:      s.demo,
+		groupNo:   s.groupNo,
+		audioOn:   s.audioOn,
+		board:     append([]boardStroke(nil), s.boardStrokes...),
+		groupMsgs: append([]string(nil), s.groupMsgs...),
+	}
 }
 
 func (s *studentState) currentConn() net.Conn {
@@ -208,17 +274,26 @@ func (s *studentState) connect(host, name, authKey string) {
 	s.authKey = authKey
 	s.locked = false
 	s.demo = false
+	s.audioOn = false
+	s.groupNo = 0
+	s.groupMsgs = nil
+	s.boardStrokes = nil
+	s.boardSeq = 0
 	s.mu.Unlock()
 	s.setStatus("已连接 " + addr)
 	s.logs.add("已连接 %s", addr)
 
+	// student_id lets the teacher target group assignment / commands at this
+	// device; use the device IP so it is stable across reconnects.
+	studentID := localIP()
 	if err := writeMessage(conn, newMessage("hello", map[string]any{
-		"name":     name,
-		"hostname": name,
-		"os":       runtime.GOOS,
-		"version":  "mobile",
-		"width":    0,
-		"height":   0,
+		"name":       name,
+		"hostname":   name,
+		"os":         runtime.GOOS,
+		"version":    "mobile",
+		"student_id": studentID,
+		"width":      0,
+		"height":     0,
 	})); err != nil {
 		s.setStatus("握手失败：" + err.Error())
 		_ = conn.Close()
@@ -237,6 +312,8 @@ func (s *studentState) connect(host, name, authKey string) {
 			s.conn = nil
 			s.locked = false
 			s.demo = false
+			s.audioOn = false
+			s.boardStrokes = nil
 			s.mu.Unlock()
 			_ = conn.Close()
 			return
@@ -333,7 +410,97 @@ func (s *studentState) handle(m Message) {
 		}
 		_ = json.Unmarshal(m.Data, &v)
 		s.logs.add("联网策略 allow=%v", v.Allow)
+
+	case "audio_state":
+		var v struct {
+			On bool `json:"on"`
+		}
+		_ = json.Unmarshal(m.Data, &v)
+		s.mu.Lock()
+		s.audioOn = v.On
+		s.mu.Unlock()
+		if v.On {
+			s.logs.add("语音广播已开始（移动端暂不支持播放，可在桌面端收听）")
+		} else {
+			s.logs.add("语音广播已结束")
+		}
+
+	case "board_stroke":
+		var bs struct {
+			Seq    int          `json:"seq"`
+			Clear  bool         `json:"clear"`
+			Color  string       `json:"color"`
+			Width  int          `json:"width"`
+			Points [][2]float64 `json:"points"`
+		}
+		if json.Unmarshal(m.Data, &bs) != nil {
+			break
+		}
+		s.mu.Lock()
+		if bs.Clear {
+			s.boardStrokes = nil
+			s.boardSeq = 0
+		} else {
+			pts := make([]boardPoint, 0, len(bs.Points))
+			for _, p := range bs.Points {
+				pts = append(pts, boardPoint{X: p[0], Y: p[1]})
+			}
+			s.boardStrokes = append(s.boardStrokes, boardStroke{Color: bs.Color, Width: bs.Width, Points: pts})
+			if len(s.boardStrokes) > 2048 {
+				s.boardStrokes = s.boardStrokes[len(s.boardStrokes)-2048:]
+			}
+			s.boardSeq = bs.Seq
+		}
+		s.mu.Unlock()
+
+	case "group_assign":
+		var ga struct {
+			Groups []struct {
+				ID    string `json:"id"`
+				Group int    `json:"group"`
+			} `json:"groups"`
+		}
+		if json.Unmarshal(m.Data, &ga) != nil {
+			break
+		}
+		// The teacher sends only this student's mapping in the payload.
+		for _, gm := range ga.Groups {
+			s.mu.Lock()
+			s.groupNo = gm.Group
+			s.mu.Unlock()
+			s.logs.add("已分到第 %d 组", gm.Group)
+			break
+		}
+
+	case "group_msg":
+		var gm struct {
+			Group int    `json:"group"`
+			Name  string `json:"name"`
+			Text  string `json:"text"`
+		}
+		if json.Unmarshal(m.Data, &gm) != nil {
+			break
+		}
+		name := gm.Name
+		if name == "" {
+			name = "组员"
+		}
+		line := fmt.Sprintf("[%d组] %s：%s", gm.Group, name, gm.Text)
+		s.mu.Lock()
+		if len(s.groupMsgs) >= maxLogLines {
+			s.groupMsgs = s.groupMsgs[len(s.groupMsgs)-maxLogLines+1:]
+		}
+		s.groupMsgs = append(s.groupMsgs, line)
+		s.mu.Unlock()
+		s.logs.add("%s", line)
 	}
+}
+
+// GroupNumber returns the assigned discussion group (0 = none).
+func (s *studentState) GroupNumber() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.groupNo
 }
 
 func (s *studentState) send(typ string, data any) {
@@ -349,13 +516,14 @@ func (s *studentState) send(typ string, data any) {
 
 // peer 是一个在线学生连接。
 type peer struct {
-	mu      sync.Mutex
-	conn    net.Conn
-	name    string
-	ip      string
-	osName  string
-	version string
-	raised  bool
+	mu        sync.Mutex
+	conn      net.Conn
+	name      string
+	ip        string
+	osName    string
+	version   string
+	studentID string
+	raised    bool
 }
 
 func (p *peer) label() string {
@@ -431,9 +599,10 @@ func (t *teacherState) serve(p *peer) {
 		switch m.Type {
 		case "hello":
 			var h struct {
-				Name    string `json:"name"`
-				OS      string `json:"os"`
-				Version string `json:"version"`
+				Name      string `json:"name"`
+				OS        string `json:"os"`
+				Version   string `json:"version"`
+				StudentID string `json:"student_id"`
 			}
 			_ = json.Unmarshal(m.Data, &h)
 			p.mu.Lock()
@@ -442,6 +611,9 @@ func (t *teacherState) serve(p *peer) {
 			}
 			p.osName = h.OS
 			p.version = h.Version
+			if h.StudentID != "" {
+				p.studentID = h.StudentID
+			}
 			p.mu.Unlock()
 			t.logs.add("学生上线：%s", p.label())
 			t.refreshStatus()
@@ -520,6 +692,53 @@ func (t *teacherState) broadcast(typ string, data any) {
 	t.logs.add("下发 %s 给 %d 人", typ, sent)
 }
 
+// assignGroups splits the online students into groupCount groups in round-robin
+// order and sends each its own group number. This is the same wire payload the
+// desktop kernel uses, so mobile and desktop students share one protocol.
+func (t *teacherState) assignGroups(groupCount int) {
+	if groupCount < 2 || groupCount > 16 {
+		return
+	}
+	t.mu.Lock()
+	peers := make([]*peer, 0, len(t.peers))
+	for p := range t.peers {
+		peers = append(peers, p)
+	}
+	t.mu.Unlock()
+
+	for i, p := range peers {
+		p.mu.Lock()
+		id := p.studentID
+		if id == "" {
+			id = p.ip
+		}
+		p.mu.Unlock()
+		_ = writeMessage(p.conn, newMessage("group_assign", map[string]any{
+			"groups": []map[string]any{{"id": id, "group": i%groupCount + 1}},
+		}))
+	}
+	t.logs.add("已将 %d 人分为 %d 组", len(peers), groupCount)
+}
+
+// relayGroupMessage relays a teacher's line into a specific group and to the
+// teacher's own log. Mobile students route group chat through this teacher.
+func (t *teacherState) relayGroupMessage(group int, text string) {
+	if group <= 0 {
+		return
+	}
+	t.mu.Lock()
+	peers := make([]*peer, 0, len(t.peers))
+	for p := range t.peers {
+		peers = append(peers, p)
+	}
+	t.mu.Unlock()
+	msg := newMessage("group_msg", map[string]any{"group": group, "from": "教师", "name": "教师", "text": text})
+	for _, p := range peers {
+		_ = writeMessage(p.conn, msg)
+	}
+	t.logs.add("[%d组] 教师：%s", group, text)
+}
+
 func (t *teacherState) view() (status string, count int, rows []string) {
 	t.mu.Lock()
 	status = t.status
@@ -579,12 +798,20 @@ func runTeacher(w *app.Window, th *material.Theme, ops *op.Ops, port, key string
 		unlockBtn    widget.Clickable
 		chatBtn      widget.Clickable
 		demoBtn      widget.Clickable
+		groupBtn     widget.Clickable
+		groupSendBtn widget.Clickable
 		chatEditor   widget.Editor
+		groupEditor  widget.Editor
+		groupNumEdit widget.Editor
 		rosterScroll widget.List
 		logScroll    widget.List
 	)
 	chatEditor.SingleLine = true
 	chatEditor.SetText("安静一下，看黑板")
+	groupEditor.SingleLine = true
+	groupEditor.SetText("请各组开始讨论")
+	groupNumEdit.SingleLine = true
+	groupNumEdit.SetText("4")
 
 	for {
 		e := w.Event()
@@ -615,6 +842,20 @@ func runTeacher(w *app.Window, th *material.Theme, ops *op.Ops, port, key string
 						st.broadcast("demo", map[string]any{"on": true, "source": "teacher"})
 					}},
 				)),
+				layout.Rigid(sectionTitle(th, "分组讨论")),
+				layout.Rigid(buttonRow(th,
+					buttonSpec{&groupBtn, "分组", func() {
+						n, _ := strconv.Atoi(strings.TrimSpace(groupNumEdit.Text()))
+						st.assignGroups(n)
+					}},
+				)),
+				layout.Rigid(editorRow(th, &groupNumEdit, "组数（2-16）")),
+				layout.Rigid(editorRow(th, &groupEditor, "组内发言（发给第1组）")),
+				layout.Rigid(buttonRow(th,
+					buttonSpec{&groupSendBtn, "发到1组", func() {
+						st.relayGroupMessage(1, groupEditor.Text())
+					}},
+				)),
 				layout.Rigid(sectionTitle(th, "学生名册")),
 				layout.Flexed(1, func(gtx C) D {
 					return material.List(th, &rosterScroll).Layout(gtx, len(rows), func(gtx C, i int) D {
@@ -640,16 +881,20 @@ func runStudent(w *app.Window, th *material.Theme, ops *op.Ops, defIP, defName, 
 	}
 
 	var (
-		ipEditor   widget.Editor
-		nameEditor widget.Editor
-		keyEditor  widget.Editor
-		connect    widget.Clickable
-		raise      widget.Clickable
-		chat       widget.Clickable
-		request    widget.Clickable
-		logScroll  widget.List
+		ipEditor    widget.Editor
+		nameEditor  widget.Editor
+		keyEditor   widget.Editor
+		groupEditor widget.Editor
+		connect     widget.Clickable
+		raise       widget.Clickable
+		chat        widget.Clickable
+		request     widget.Clickable
+		groupSend   widget.Clickable
+		logScroll   widget.List
 	)
 	ipEditor.SingleLine, nameEditor.SingleLine, keyEditor.SingleLine = true, true, true
+	groupEditor.SingleLine = true
+	groupEditor.SetText("我在这里")
 	ipEditor.SetText(defIP)
 	nameEditor.SetText(defName)
 	keyEditor.SetText(key)
@@ -661,10 +906,11 @@ func runStudent(w *app.Window, th *material.Theme, ops *op.Ops, defIP, defName, 
 			return e.Err
 		case app.FrameEvent:
 			gtx := app.NewContext(ops, e)
-			status, locked, lockText, demo := st.view()
+			sv := st.view()
 			logs := st.logs.entries()
 
-			if locked {
+			if sv.locked {
+				lockText := sv.text
 				if lockText == "" {
 					lockText = "教师已锁定屏幕"
 				}
@@ -678,7 +924,7 @@ func runStudent(w *app.Window, th *material.Theme, ops *op.Ops, defIP, defName, 
 				continue
 			}
 
-			layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			children := []layout.FlexChild{
 				layout.Rigid(sectionTitle(th, "学生端 · 移动课堂")),
 				layout.Rigid(editorRow(th, &ipEditor, "教师 IP")),
 				layout.Rigid(editorRow(th, &nameEditor, "本机名称")),
@@ -697,24 +943,137 @@ func runStudent(w *app.Window, th *material.Theme, ops *op.Ops, defIP, defName, 
 						st.send("broadcast_request", map[string]any{})
 					}},
 				)),
-				layout.Rigid(bodyText(th, status)),
-				layout.Rigid(bodyText(th, demoNote(demo))),
-				layout.Flexed(1, func(gtx C) D {
-					return material.List(th, &logScroll).Layout(gtx, len(logs), func(gtx C, i int) D {
-						return bodyText(th, logs[i])(gtx)
-					})
-				}),
-			)
+				layout.Rigid(bodyText(th, sv.status)),
+				layout.Rigid(bodyText(th, demoNote(sv.demo, sv.audioOn, sv.groupNo))),
+			}
+			// Group discussion: show group number, an input and a send button.
+			if sv.groupNo > 0 {
+				children = append(children,
+					layout.Rigid(sectionTitle(th, fmt.Sprintf("第 %d 组讨论", sv.groupNo))),
+					layout.Rigid(editorRow(th, &groupEditor, "组内发言")),
+					layout.Rigid(buttonRow(th, buttonSpec{&groupSend, "发送到本组", func() {
+						st.send("group_msg", map[string]any{"group": st.GroupNumber(), "text": groupEditor.Text()})
+					}})),
+				)
+				for _, line := range sv.groupMsgs {
+					line := line
+					children = append(children, layout.Rigid(bodyText(th, line)))
+				}
+			}
+			// Shared whiteboard: render strokes with Gio canvas.
+			if len(sv.board) > 0 {
+				children = append(children,
+					layout.Rigid(sectionTitle(th, "共享白板")),
+					layout.Rigid(boardWidget(th, sv.board)),
+				)
+			}
+			children = append(children, layout.Flexed(1, func(gtx C) D {
+				return material.List(th, &logScroll).Layout(gtx, len(logs), func(gtx C, i int) D {
+					return bodyText(th, logs[i])(gtx)
+				})
+			}))
+			layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 			e.Frame(gtx.Ops)
 		}
 	}
 }
 
-func demoNote(demo bool) string {
-	if !demo {
-		return ""
+func demoNote(demo, audioOn bool, group int) string {
+	var notes []string
+	if demo {
+		notes = append(notes, "教师正在演示，画面由桌面端提供")
 	}
-	return "教师正在演示，画面由桌面端提供"
+	if audioOn {
+		notes = append(notes, "语音广播中（移动端暂不支持播放）")
+	}
+	return strings.Join(notes, " · ")
+}
+
+// parseHexColor parses "#rrggbb" or a few CSS color names, defaulting to ink.
+func parseHexColor(s string) color.NRGBA {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "red":
+		return color.NRGBA{R: 220, G: 38, B: 38, A: 255}
+	case "blue":
+		return color.NRGBA{R: 33, G: 100, B: 210, A: 255}
+	case "green":
+		return color.NRGBA{R: 30, G: 150, B: 70, A: 255}
+	case "black", "":
+		return color.NRGBA{R: 32, G: 38, B: 48, A: 255}
+	}
+	v := strings.TrimPrefix(s, "#")
+	if len(v) != 6 {
+		return color.NRGBA{R: 32, G: 38, B: 48, A: 255}
+	}
+	r, e1 := strconv.ParseUint(v[0:2], 16, 8)
+	g, e2 := strconv.ParseUint(v[2:4], 16, 8)
+	b, e3 := strconv.ParseUint(v[4:6], 16, 8)
+	if e1 != nil || e2 != nil || e3 != nil {
+		return color.NRGBA{R: 32, G: 38, B: 48, A: 255}
+	}
+	return color.NRGBA{R: uint8(r), G: uint8(g), B: uint8(b), A: 255}
+}
+
+// boardWidget renders normalized board strokes onto a fixed-height canvas.
+// Stroke points are in 0..1 coordinates, matching the desktop protocol.
+func boardWidget(th *material.Theme, strokes []boardStroke) layout.Widget {
+	return func(gtx C) D {
+		h := gtx.Dp(unit.Dp(220))
+		w := gtx.Constraints.Max.X
+		if w <= 0 {
+			w = gtx.Dp(unit.Dp(300))
+		}
+		defer clip.Rect(image.Rect(0, 0, w, h)).Push(gtx.Ops).Pop()
+		paint.Fill(gtx.Ops, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		for _, s := range strokes {
+			if len(s.Points) == 0 {
+				continue
+			}
+			col := parseHexColor(s.Color)
+			width := s.Width
+			if width <= 0 {
+				width = 3
+			}
+			drawGioStroke(gtx, s.Points, w, h, gtx.Dp(unit.Dp(float32(width))), col)
+		}
+		return layout.Dimensions{Size: image.Point{X: w, Y: h}}
+	}
+}
+
+// drawGioStroke draws a polyline by connecting consecutive points with thick
+// segments plus round joins, using only Gio 0.10 primitives (Path + RRect).
+func drawGioStroke(gtx C, pts []boardPoint, w, h, thick int, col color.NRGBA) {
+	toPx := func(p boardPoint) f32.Point {
+		return f32.Pt(float32(p.X*float64(w)), float32(p.Y*float64(h)))
+	}
+	r := float32(thick) / 2
+	for i, p := range pts {
+		px := toPx(p)
+		// Round join/cap: an RRect with width==height and radius==half.
+		cap := clip.RRect{
+			Rect: image.Rect(int(px.X-r), int(px.Y-r), int(px.X+r), int(px.Y+r)),
+			SE:   int(r), SW: int(r), NW: int(r), NE: int(r),
+		}
+		paint.FillShape(gtx.Ops, col, cap.Op(gtx.Ops))
+		if i == 0 {
+			continue
+		}
+		prev := toPx(pts[i-1])
+		dx, dy := px.X-prev.X, px.Y-prev.Y
+		length := float32(math.Sqrt(float64(dx*dx + dy*dy)))
+		if length == 0 {
+			continue
+		}
+		nx, ny := -dy/length*r, dx/length*r
+		var path clip.Path
+		path.Begin(gtx.Ops)
+		path.MoveTo(f32.Pt(prev.X+nx, prev.Y+ny))
+		path.LineTo(f32.Pt(px.X+nx, px.Y+ny))
+		path.LineTo(f32.Pt(px.X-nx, px.Y-ny))
+		path.LineTo(f32.Pt(prev.X-nx, prev.Y-ny))
+		path.Close()
+		paint.FillShape(gtx.Ops, col, clip.Outline{Path: path.End()}.Op())
+	}
 }
 
 // ---------------------------------------------------------------- 小组件

@@ -42,6 +42,8 @@ add_executable(tianyan-shell WIN32
     src/pages.cpp
     src/volumeslider.h
     src/volumeslider.cpp
+    src/remoteview.h
+    src/remoteview.cpp
     src/theme.h
 )
 

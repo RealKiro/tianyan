@@ -251,6 +251,29 @@ type Chat struct {
 	Text string `json:"text"`
 }
 
+// GroupAssign defines the teacher's grouping for a discussion session.
+// Members are student IDs; an empty Members list removes that student's group.
+// Index is the group number (1-based) shown in the UI.
+type GroupAssign struct {
+	Groups []GroupMember `json:"groups"`
+}
+
+// GroupMember maps one student to a discussion group.
+type GroupMember struct {
+	ID    string `json:"id"`
+	Group int    `json:"group"` // 0 = ungrouped
+}
+
+// GroupMessage is a chat line inside a discussion group. Students send it to
+// the teacher, who relays it to every member of the same group (and to the
+// teacher UI for moderation). From is a student id or "教师".
+type GroupMessage struct {
+	Group int    `json:"group"`
+	From  string `json:"from,omitempty"`
+	Name  string `json:"name,omitempty"` // display name, teacher fills for students
+	Text  string `json:"text"`
+}
+
 // RaiseHand is sent by a student to request attention.
 type RaiseHand struct {
 	On bool `json:"on"`
