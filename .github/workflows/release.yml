@@ -232,10 +232,19 @@ jobs:
         if: matrix.deb == '1'
         shell: bash
         run: |
+          # 通配符必须用 `tianyan-student*`（不带下划线）：麒麟分支会把学生端
+          # deb 改名为 tianyan-student-kylin_<ver>_<arch>.deb，写成
+          # `tianyan-student_*` 就匹配不上，导致麒麟安装包里只剩教师端。
+          shopt -s nullglob
           cd dist
-          zip -j "tianyan-${{ matrix.name }}-installers.zip" \
-            "tianyan-student_"*"_${{ matrix.debarch }}.deb" \
-            "tianyan-teacher_"*"_${{ matrix.debarch }}.deb"
+          files=(tianyan-student*_${{ matrix.debarch }}.deb tianyan-teacher*_${{ matrix.debarch }}.deb)
+          if [ ${#files[@]} -lt 2 ]; then
+            echo "::error::安装包不全，只找到 ${#files[@]} 个：${files[*]:-无}"
+            ls -la
+            exit 1
+          fi
+          echo "打包：${files[*]}"
+          zip -j "tianyan-${{ matrix.name }}-installers.zip" "${files[@]}"
       - name: Upload bundled Linux installers
         if: matrix.deb == '1'
         uses: actions/upload-artifact@v4
@@ -449,9 +458,14 @@ jobs:
           label = os.environ.get("CHANNEL_LABEL", "Beta 测试版")
           sha = os.environ.get("GITHUB_SHA", "")[:7]
 
+          # 注意：本项目的通道语义与业界惯例相反 —— 预览版(alpha) 比 测试版(beta)
+          # 缺陷更少。alpha 是已过内部回归、只差实机确认的版本；beta 是改动更激进、
+          # 已知问题更多的版本。文案必须写清这一点，否则用户会以为 alpha 更粗糙。
           notices = {
-              "alpha": "⚠️ **Alpha 预览版**：功能尚未完整，可能崩溃，仅供内部验证，请勿用于教学现场。",
-              "beta": "🔧 **Beta 测试版**：功能已完整，等待实机验证。发现问题请附日志反馈，修复后会进入正式版。",
+              "alpha": "✅ **Alpha 预览版 · 缺陷最少**：主流程已通过内部回归，接近可发布状态，适合想提前用上新功能又要求稳定的教师。\n"
+                       "ℹ️ 本项目的预览版比测试版更稳定 —— alpha 的字母顺序不代表成熟度，正式版之前优先选它。",
+              "beta": "🔧 **Beta 测试版 · 缺陷较多**：功能齐全但改动激进、仍在打磨，可能遇到已知问题。\n"
+                      "ℹ️ 本项目的测试版比预览版更前沿 —— 想尝鲜最新改动、并能接受偶发问题（愿反馈日志）时选它；要求稳定请下 alpha 预览版。",
               "stable": "✅ **正式版**：已通过实机验证，可用于教学生产环境。",
           }
 
@@ -479,12 +493,13 @@ jobs:
               return "\n".join("- " + s for s in items)
 
           known = "\n".join([
-              "- 语音广播、网络影院、全体遥控、远程命令、远程设置仍为置灰状态（界面已标注原因），将在后续版本提供。",
-              "- 共享白板目前只在教师端本地绘制，学生端同步未开放。",
-              "- 龙芯 / MIPS 平台的教师端暂不支持屏幕采集，仅可管理名册与下发命令。",
+              "- **信创平台教师端无内置窗口**：arm64 / LoongArch / MIPS 交叉编译关闭了 cgo，教师端以服务模式运行（学生端连接与命令下发正常）。需要界面请用 x86_64 教师机，或装 tianyan-shell。",
+              "- 语音广播、网络影院、远程设置仍为置灰状态（界面已标注原因），将在后续版本提供。",
+              "- 共享白板目前只在教师端本地绘制，学生端实时同步待下一版（需跨平台原生绘制）。",
+              "- 龙芯 / MIPS 平台的教师端同样因无 cgo 无法抓屏，仅可管理名册与下发命令。",
               "- macOS 安装包未签名，首次需右键打开。",
               "- Android / iOS 统一发布未签名包，安装前需自行签名或放开未知来源。",
-              "- 鸿蒙 HAP 为未签名包，需用自签证书重新签名后才能安装；仅当仓库配置了 harmony 自托管 runner 并置 HARMONY_CI=true 时才随版本发布。",
+              "- 鸿蒙 HAP 为未签名包，需用自签证书重新签名后才能安装；仅在配置了 harmony 自托管 runner 并置 HARMONY_CI=true 时才随版本发布（见 docs/HARMONY_CI.md）。",
           ])
 
           commits = "\n".join("- " + s for s in subjects[:30]) or "- （无提交记录）"

@@ -8,9 +8,11 @@
 //
 // Channel drives how a build is labelled and published:
 //
-//	alpha  — 预览版，功能未完整，仅内部试用
-//	beta   — 测试版（默认），功能完整但待实机验证
+//	alpha  — 预览版，缺陷最少（主流程已内部回归，接近发布）
+//	beta   — 测试版（默认），缺陷多于预览版（改动激进、仍在打磨）
 //	stable — 正式版，通过实机验证后发布
+//
+// 注意：这里的成熟度顺序是 预览版 > 测试版，与业界惯例相反，不要按字母顺序理解。
 package version
 
 import "strings"

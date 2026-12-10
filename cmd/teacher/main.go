@@ -79,10 +79,29 @@ func main() {
 		}
 	}
 
+	// 信创平台（loong64 / mips64le / kylin arm64）是 CGO_ENABLED=0 交叉编译的，
+	// gio 的 X11/Wayland 后端依赖 cgo 会被整体排除，窗口必然起不来。这种构建
+	// 直接按服务模式运行：学生端照常连接，界面交给 tianyan-shell。
+	if !hasGUIBackend() {
+		log.Printf("teacher: 本构建无图形后端（%s/%s, 非 cgo），以服务模式运行", runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(os.Stderr, "教师端在此架构上以服务模式运行，学生控制端口 :%d 可正常使用。\n", cfg.ControlPort)
+		fmt.Fprintln(os.Stderr, "需要图形界面时：在目标机器上以 CGO_ENABLED=1 自行编译，")
+		fmt.Fprintln(os.Stderr, "或放入 tianyan-shell（Qt 6 外壳）后重新启动。")
+		fmt.Printf("TIANYAN_READY http://%s\n", local)
+		exitError(<-srvErr)
+		return
+	}
+
 	// Built-in Gio window: pure Go, still a real native window.
 	log.Printf("使用内置原生窗口")
 	if err := gui.Run(gui.Options{HTTPAddr: local, Version: version.Display()}); err != nil {
-		exitError(err)
+		// 不直接退出：课堂服务已经在跑，学生端仍能连接和接收指令。
+		// 常见原因是缺少 X11/OpenGL 或显卡驱动（无头服务器、远程精简系统）。
+		log.Printf("teacher: 内置窗口启动失败: %v", err)
+		fmt.Fprintln(os.Stderr, "内置窗口无法启动（缺少 X11/OpenGL 或显卡驱动）。")
+		fmt.Fprintln(os.Stderr, "课堂服务仍在运行；按 Ctrl+C 退出，或改用 -headless 配合 tianyan-shell。")
+		exitError(<-srvErr)
+		return
 	}
 	exitError(<-srvErr)
 }
