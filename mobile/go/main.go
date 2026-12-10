@@ -206,6 +206,7 @@ type studentState struct {
 	demo    bool
 
 	groupNo      int
+	studentID    string // id advertised in hello, used to match group_assign
 	lastGroupMsg string
 	groupMsgs    []string // recent discussion lines for the list
 
@@ -286,6 +287,9 @@ func (s *studentState) connect(host, name, authKey string) {
 	// student_id lets the teacher target group assignment / commands at this
 	// device; use the device IP so it is stable across reconnects.
 	studentID := localIP()
+	s.mu.Lock()
+	s.studentID = studentID
+	s.mu.Unlock()
 	if err := writeMessage(conn, newMessage("hello", map[string]any{
 		"name":       name,
 		"hostname":   name,
@@ -463,8 +467,15 @@ func (s *studentState) handle(m Message) {
 		if json.Unmarshal(m.Data, &ga) != nil {
 			break
 		}
-		// The teacher sends only this student's mapping in the payload.
+		// The teacher may send either just this student's mapping or the
+		// whole roster. Match on the id advertised in hello.
+		s.mu.Lock()
+		myID := s.studentID
+		s.mu.Unlock()
 		for _, gm := range ga.Groups {
+			if gm.ID != "" && gm.ID != myID {
+				continue
+			}
 			s.mu.Lock()
 			s.groupNo = gm.Group
 			s.mu.Unlock()
