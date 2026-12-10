@@ -11,8 +11,8 @@ import (
 func TestRenderProducesJPEG(t *testing.T) {
 	c := New()
 	c.Apply(protocol.BoardStroke{
-		Color: "#E24444",
-		Width: 4,
+		Color:  "#E24444",
+		Width:  4,
 		Points: [][2]float64{{0.1, 0.1}, {0.9, 0.9}},
 	})
 	jpg, err := c.Render()
