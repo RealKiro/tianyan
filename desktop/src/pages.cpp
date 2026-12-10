@@ -423,7 +423,7 @@ QRect WhiteboardPage::canvasRect() const
     return rect().adjusted(16, 74, -16, -16);
 }
 
-void WhiteboardPage::broadcastStroke(const Stroke &s) const
+void WhiteboardPage::broadcastStroke(const Stroke &s)
 {
     if (!m_api || s.points.size() < 2)
         return;
