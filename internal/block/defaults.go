@@ -196,6 +196,10 @@ func DefaultPolicy() Policy {
 			"blod.io",
 			"elky.com",
 			"df.qq.com",
+			"elkygames.com",
+			"playgama.com",
+			"crazygames-poki.com",
+			"classicube.org",
 			// MC 服务器入口 / 列表站
 			"minecraft-bestservers.com",
 			"mcbestservers.com",
