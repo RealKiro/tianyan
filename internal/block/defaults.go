@@ -261,8 +261,11 @@ func DefaultPolicy() Policy {
 			"jschina.com.cn",
 			"dzwww.com",
 			"xinhuanet.com",
-			"163.com",
-			"qq.com",
+			// 门户整域误伤面太大（邮箱/QQ 服务），只封游戏子域
+			"gamer.qq.com",
+			"cg.163.com",
+			"ys.mihoyo.com",
+			"mc.kurogames.com",
 
 			// ---- 网络小说 / 阅读平台 ----
 			"qidian.com",
